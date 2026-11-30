@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <!-- Filter Bar Card -->
     <UCard :ui="{ body: 'p-4 sm:p-4' }">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
         <!-- Search by Student Name or Email -->
         <div class="lg:col-span-2">
           <label class="block text-xs font-semibold text-neutral-500 mb-1">Search Student</label>
@@ -21,6 +21,17 @@
           <USelect
             v-model="status"
             :items="statusFilterOptions"
+            class="w-full"
+            @update:model-value="onFilterChange"
+          />
+        </div>
+
+        <!-- Canvas Sync Filter -->
+        <div>
+          <label class="block text-xs font-semibold text-neutral-500 mb-1">Canvas Sync</label>
+          <USelect
+            v-model="canvasSync"
+            :items="canvasSyncFilterOptions"
             class="w-full"
             @update:model-value="onFilterChange"
           />
@@ -67,6 +78,16 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <UButton
+            v-if="!readOnly && showResyncCanvas && !isTraining"
+            variant="soft"
+            color="warning"
+            size="sm"
+            icon="i-lucide-refresh-cw"
+            label="Retry Unsynced"
+            :loading="bulkResyncing"
+            @click="confirmBulkResyncOpen = true"
+          />
           <UButton
             variant="outline"
             color="neutral"
@@ -252,6 +273,21 @@
         </div>
       </template>
     </UCard>
+
+    <BaseConfirmationModal
+      v-model:open="confirmBulkResyncOpen"
+      title="Retry Unsynced Canvas Overrides"
+      description="Attempt to sync all active (Scheduled or Checked-In) reservations that currently do not have a Canvas assignment override."
+      confirm-label="Retry Unsynced Overrides"
+      confirm-color="warning"
+      confirm-icon="i-lucide-refresh-cw"
+      :loading="bulkResyncing"
+      @confirm="handleBulkResync"
+    >
+      <p class="text-xs text-neutral-500 dark:text-neutral-400">
+        Scope: matches your active date range / upcoming and student search filters across all courses.
+      </p>
+    </BaseConfirmationModal>
   </div>
 </template>
 
@@ -282,10 +318,12 @@ defineEmits<{
 
 const toast = useToast()
 const resyncingId = ref<string | null>(null)
+const confirmBulkResyncOpen = ref(false)
 
 const {
   search,
   status,
+  canvasSync,
   startDateFrom,
   startDateTo,
   upcomingOnly,
@@ -294,12 +332,20 @@ const {
   reservations,
   pagination,
   loading,
+  bulkResyncing,
   fetchReservations,
   resyncCanvas,
+  bulkResyncUnsynced,
   resetFilters
 } = useAdminCbtfReservations({
   endpoint: props.endpoint
 })
+
+const canvasSyncFilterOptions = [
+  { label: 'All Sync States', value: 'ALL' },
+  { label: 'Not Synced', value: 'UNSYNCED' },
+  { label: 'Synced', value: 'SYNCED' }
+]
 
 const statusFilterOptions = [
   { label: 'All Statuses', value: 'ALL' },
@@ -380,6 +426,15 @@ const handleResync = async (res: CbtfReservationDto) => {
     await resyncCanvas(res.id)
   } finally {
     resyncingId.value = null
+  }
+}
+
+const handleBulkResync = async () => {
+  try {
+    await bulkResyncUnsynced()
+    confirmBulkResyncOpen.value = false
+  } catch {
+    // Error toast handled in composable
   }
 }
 

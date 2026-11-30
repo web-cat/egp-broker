@@ -194,4 +194,64 @@ describe('useAdminCbtfReservations', () => {
       })
     )
   })
+
+  it('appends canvasSync filter when set to UNSYNCED', async () => {
+    const composable = useAdminCbtfReservations()
+    composable.canvasSync.value = 'UNSYNCED'
+
+    mockFetch.mockResolvedValueOnce({
+      statusCode: 200,
+      data: [],
+      pagination: { total: 0, page: 1, pageSize: 50, totalPages: 1 }
+    })
+
+    await composable.fetchReservations()
+
+    expect(mockFetch).toHaveBeenCalledWith(expect.stringContaining('canvasSync=UNSYNCED'))
+  })
+
+  it('calls bulkResyncUnsynced, shows summary toast, and refreshes reservations', async () => {
+    const composable = useAdminCbtfReservations()
+    composable.search.value = 'Alice'
+
+    mockFetch
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        data: {
+          totalChecked: 3,
+          created: 2,
+          updated: 1,
+          skipped: 0,
+          errors: 0
+        }
+      })
+      .mockResolvedValueOnce({
+        statusCode: 200,
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 50, totalPages: 1 }
+      })
+
+    const summary = await composable.bulkResyncUnsynced()
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/admin/cbtf/reservations/resync-unsynced', {
+      method: 'POST',
+      body: {
+        search: 'Alice',
+        upcomingOnly: true
+      }
+    })
+    expect(summary).toEqual({
+      totalChecked: 3,
+      created: 2,
+      updated: 1,
+      skipped: 0,
+      errors: 0
+    })
+    expect(mockToastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Bulk Canvas Resync Complete',
+        color: 'success'
+      })
+    )
+  })
 })

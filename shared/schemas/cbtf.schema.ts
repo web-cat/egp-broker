@@ -361,6 +361,7 @@ export const cbtfReservationQuerySchema = z.object({
   status: z
     .enum(['ALL', 'SCHEDULED', 'CHECKED_IN', 'CHECKED_OUT', 'MISSED', 'CANCELLED'])
     .optional(),
+  canvasSync: z.enum(['ALL', 'SYNCED', 'UNSYNCED']).optional(),
   from: z
     .string()
     .datetime()
@@ -380,6 +381,31 @@ export const cbtfReservationQuerySchema = z.object({
 })
 
 export type CbtfReservationQuery = z.infer<typeof cbtfReservationQuerySchema>
+
+export const cbtfAdminBulkResyncInputSchema = z.object({
+  search: z.string().trim().optional(),
+  from: z
+    .string()
+    .datetime()
+    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}/))
+    .optional(),
+  to: z
+    .string()
+    .datetime()
+    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}/))
+    .optional(),
+  upcomingOnly: z.boolean().optional().default(true)
+})
+
+export type CbtfAdminBulkResyncInput = z.infer<typeof cbtfAdminBulkResyncInputSchema>
+
+export interface CbtfAdminBulkResyncResult {
+  totalChecked: number
+  created: number
+  updated: number
+  skipped: number
+  errors: number
+}
 
 export const cbtfAdminUpdateReservationSchema = z
   .object({

@@ -39,6 +39,13 @@ export default defineEventHandler(async (event): Promise<ApiResponse<CbtfReserva
     where.status = query.status as any
   }
 
+  // 2b. Canvas Sync filter
+  if (query.canvasSync === 'SYNCED') {
+    where.canvasOverrideId = { not: null }
+  } else if (query.canvasSync === 'UNSYNCED') {
+    where.canvasOverrideId = null
+  }
+
   // 3. Date / Time range applied to start date
   if (query.from || query.to) {
     where.startTime = {
