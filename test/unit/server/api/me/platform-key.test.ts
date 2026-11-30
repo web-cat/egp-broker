@@ -144,7 +144,9 @@ describe('API: /api/me/platform-key POST', () => {
         }
       },
       data: {
-        platformApiKey: 'valid-canvas-token'
+        platformApiKey: 'valid-canvas-token',
+        platformApiKeyExpiredAt: null,
+        platformApiKeyError: null
       }
     })
     expect(result).toEqual({

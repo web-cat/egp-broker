@@ -75,7 +75,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<{ success: 
     })
   }
 
-  // Update the platform API key
+  // Update the platform API key and clear any prior expiration status
   await prisma.ltiIdentity.update({
     where: {
       userId_platformId: {
@@ -84,7 +84,9 @@ export default defineEventHandler(async (event): Promise<ApiResponse<{ success: 
       }
     },
     data: {
-      platformApiKey: apiKey
+      platformApiKey: apiKey,
+      platformApiKeyExpiredAt: null,
+      platformApiKeyError: null
     }
   })
 

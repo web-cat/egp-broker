@@ -55,40 +55,55 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
   describe('findInstructorCanvasApiKey', () => {
     it('prioritizes section instructor API key when available', async () => {
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValueOnce({
-        user: {
-          ltiIdentities: [{ platformApiKey: 'section-instructor-key' }]
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValueOnce([
+        {
+          role: 'TEACHER',
+          userId: 't-other',
+          courseSectionId: 'sec-other',
+          user: {
+            ltiIdentities: [{ id: 'id-other', platformApiKey: 'course-instructor-key' }]
+          }
+        },
+        {
+          role: 'TEACHER',
+          userId: 't-sec',
+          courseSectionId: 'sec-1',
+          user: {
+            ltiIdentities: [{ id: 'id-sec', platformApiKey: 'section-instructor-key' }]
+          }
         }
-      } as any)
+      ] as any)
 
       const key = await findInstructorCanvasApiKey('course-1', 'sec-1', 'plat-1')
       expect(key).toBe('section-instructor-key')
-      expect(prisma.enrollment.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            courseSectionId: 'sec-1',
-            role: { in: ['TEACHER', 'TA'] }
-          })
-        })
-      )
     })
 
-    it('falls back to course instructor key if section instructor has no key', async () => {
-      vi.spyOn(prisma.enrollment, 'findFirst')
-        .mockResolvedValueOnce(null) // Section search returns null
-        .mockResolvedValueOnce({
+    it('prioritizes TEACHER over TA even when TA is in same section', async () => {
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValueOnce([
+        {
+          role: 'TA',
+          userId: 'ta-sec',
+          courseSectionId: 'sec-1',
           user: {
-            ltiIdentities: [{ platformApiKey: 'course-instructor-key' }]
+            ltiIdentities: [{ id: 'id-ta', platformApiKey: 'ta-section-key' }]
           }
-        } as any) // Course search returns teacher
+        },
+        {
+          role: 'TEACHER',
+          userId: 't-course',
+          courseSectionId: 'sec-other',
+          user: {
+            ltiIdentities: [{ id: 'id-teacher', platformApiKey: 'course-instructor-key' }]
+          }
+        }
+      ] as any)
 
       const key = await findInstructorCanvasApiKey('course-1', 'sec-1', 'plat-1')
       expect(key).toBe('course-instructor-key')
-      expect(prisma.enrollment.findFirst).toHaveBeenCalledTimes(2)
     })
 
     it('returns null when no instructor key is found', async () => {
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue(null)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([])
 
       const key = await findInstructorCanvasApiKey('course-1', null, 'plat-1')
       expect(key).toBeNull()
@@ -163,9 +178,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
     it('creates an individual Canvas override when none exists and instructor key is available', async () => {
       vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(mockReservation as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       const createOverrideSpy = vi
         .spyOn(canvasModule, 'createCanvasAssignmentOverride')
@@ -214,9 +234,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
         canvasOverrideId: '5555'
       }
       vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(existingRes as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       const updateOverrideSpy = vi
         .spyOn(canvasModule, 'updateCanvasAssignmentOverride')
@@ -251,9 +276,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
     it('handles Canvas API failure gracefully and dispatches ntfy alert (Option A)', async () => {
       vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(mockReservation as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       vi.spyOn(canvasModule, 'createCanvasAssignmentOverride').mockRejectedValue(
         new Error('Canvas 422: Unprocessable Entity')
@@ -273,9 +303,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
     it('adopts and updates existing Canvas override when student already has an override targeting them on Canvas', async () => {
       vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(mockReservation as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       // Mock fetchCanvasAssignmentOverrides returning an existing override for student 9876
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([
@@ -333,9 +368,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
         id: 'res-prior',
         canvasOverrideId: '7777'
       } as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       const updateOverrideSpy = vi
         .spyOn(canvasModule, 'updateCanvasAssignmentOverride')
@@ -373,6 +413,104 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
         data: { canvasOverrideId: '7777' }
       })
     })
+
+    it('marks expired token and falls back to next instructor token on 401 Unauthorized', async () => {
+      vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(mockReservation as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-expired',
+          courseSectionId: 'sec-100',
+          user: {
+            ltiIdentities: [
+              {
+                id: 'ident-expired',
+                platformApiKey: 'expired-key',
+                updatedAt: new Date('2026-11-01T00:00:00Z')
+              }
+            ]
+          }
+        },
+        {
+          role: 'TEACHER',
+          userId: 'teacher-valid',
+          courseSectionId: 'sec-other',
+          user: {
+            ltiIdentities: [
+              {
+                id: 'ident-valid',
+                platformApiKey: 'valid-key',
+                updatedAt: new Date('2026-11-20T00:00:00Z')
+              }
+            ]
+          }
+        }
+      ] as any)
+
+      vi.spyOn(prisma.cbtfReservation, 'findFirst').mockResolvedValue(null)
+      vi.spyOn(prisma.assignmentOverrideStudent, 'findFirst').mockResolvedValue(null)
+      vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([])
+
+      const markExpiredSpy = vi.spyOn(prisma.ltiIdentity, 'update').mockResolvedValue({} as any)
+
+      const expiredErr: any = new Error(
+        '[POST] "https://canvas.vt.edu/api/v1/courses/123/assignments/456/overrides": 401 Unauthorized'
+      )
+      expiredErr.statusCode = 401
+      expiredErr.data = {
+        errors: [
+          {
+            message: 'Expired access token.',
+            expired_at: '2026-11-30T05:00:00Z'
+          }
+        ]
+      }
+
+      const createOverrideSpy = vi
+        .spyOn(canvasModule, 'createCanvasAssignmentOverride')
+        .mockRejectedValueOnce(expiredErr)
+        .mockResolvedValueOnce({
+          id: 8888,
+          assignment_id: 456,
+          title: 'CBTF Exam Slot',
+          student_ids: [9876]
+        } as any)
+
+      vi.spyOn(prisma.cbtfReservation, 'update').mockResolvedValue({} as any)
+      vi.spyOn(prisma.assignmentOverride, 'upsert').mockResolvedValue({ id: 'local-ov-2' } as any)
+      vi.spyOn(prisma.assignmentOverrideStudent, 'upsert').mockResolvedValue({} as any)
+
+      const result = await syncCbtfReservationCanvasOverride('res-100')
+
+      expect(result.status).toBe('created')
+      expect(result.overrideId).toBe('8888')
+      expect(createOverrideSpy).toHaveBeenCalledTimes(2)
+      expect(createOverrideSpy).toHaveBeenNthCalledWith(
+        1,
+        'canvas.vt.edu',
+        '123',
+        '456',
+        expect.any(Object),
+        'expired-key',
+        { identityId: 'ident-expired' }
+      )
+      expect(createOverrideSpy).toHaveBeenNthCalledWith(
+        2,
+        'canvas.vt.edu',
+        '123',
+        '456',
+        expect.any(Object),
+        'valid-key',
+        { identityId: 'ident-valid' }
+      )
+      expect(markExpiredSpy).toHaveBeenCalledWith({
+        where: { id: 'ident-expired' },
+        data: {
+          platformApiKeyExpiredAt: new Date('2026-11-30T05:00:00Z'),
+          platformApiKeyError: 'Expired access token.'
+        }
+      })
+    })
   })
 
   describe('deleteCbtfReservationCanvasOverride', () => {
@@ -398,9 +536,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
       vi.spyOn(prisma.cbtfReservation, 'findUnique').mockResolvedValue(
         reservationWithOverride as any
       )
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key-1' }] }
+        }
+      ] as any)
 
       const deleteSpy = vi
         .spyOn(canvasModule, 'deleteCanvasAssignmentOverride')
@@ -476,9 +619,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
       vi.spyOn(prisma.assignment, 'findUnique').mockResolvedValue(mockAssignment as any)
       vi.spyOn(prisma.cbtfReservation, 'findMany').mockResolvedValue([mockReservation] as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       // Canvas already has override matching exact times
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([
@@ -529,9 +677,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
       vi.spyOn(prisma.assignment, 'findUnique').mockResolvedValue(mockAssignment as any)
       vi.spyOn(prisma.cbtfReservation, 'findMany').mockResolvedValue([mockReservation] as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       // Canvas override has old incorrect time: 15:50 UTC (which was 11:50 AM EDT)
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([
@@ -604,9 +757,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
       vi.spyOn(prisma.assignment, 'findUnique').mockResolvedValue(mockAssignment as any)
       vi.spyOn(prisma.cbtfReservation, 'findMany').mockResolvedValue([mockReservation] as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([])
 
@@ -669,9 +827,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
 
       vi.spyOn(prisma.assignment, 'findUnique').mockResolvedValue(mockAssignment as any)
       vi.spyOn(prisma.cbtfReservation, 'findMany').mockResolvedValue([mockReservation] as any)
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       // First call throws 429 rate limit, second call succeeds
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides')
@@ -727,9 +890,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
       vi.spyOn(prisma.cbtfReservation, 'findMany')
         .mockResolvedValueOnce([mockReservation] as any)
         .mockResolvedValueOnce([] as any) // Seat 5 is free
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([
         {
@@ -792,9 +960,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
       vi.spyOn(prisma.cbtfReservation, 'findMany')
         .mockResolvedValueOnce([mockReservation] as any)
         .mockResolvedValueOnce([{ seatNumber: 5 }] as any) // Seat 5 is occupied by someone else!
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([
         {
@@ -862,9 +1035,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
       vi.spyOn(prisma.cbtfReservation, 'findMany')
         .mockResolvedValueOnce([mockReservation] as any)
         .mockResolvedValueOnce([{ seatNumber: 5 }, { seatNumber: 12 }] as any) // all seats full!
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([])
 
       const updateReservationSpy = vi
@@ -912,9 +1090,14 @@ describe('CBTF Canvas Override Coordinator (cbtf-canvas)', () => {
       vi.spyOn(prisma.cbtfReservation, 'findMany')
         .mockResolvedValueOnce([mockReservation] as any)
         .mockResolvedValueOnce([] as any) // Seat 15 is free in the facility window
-      vi.spyOn(prisma.enrollment, 'findFirst').mockResolvedValue({
-        user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
-      } as any)
+      vi.spyOn(prisma.enrollment, 'findMany').mockResolvedValue([
+        {
+          role: 'TEACHER',
+          userId: 'teacher-1',
+          courseSectionId: 'sec-100',
+          user: { ltiIdentities: [{ platformApiKey: 'teacher-key' }] }
+        }
+      ] as any)
 
       // Canvas already has override matching times (19:50 -> 20:40)
       vi.spyOn(canvasModule, 'fetchCanvasAssignmentOverrides').mockResolvedValue([

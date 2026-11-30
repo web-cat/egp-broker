@@ -713,7 +713,8 @@ export async function syncPassRedemptionCanvasOverride(
       where: {
         userId: instructorUserId,
         platformId: platform.id,
-        platformApiKey: { not: null }
+        platformApiKey: { not: null },
+        platformApiKeyExpiredAt: null
       }
     })
     apiKey = instructorIdentity?.platformApiKey || null

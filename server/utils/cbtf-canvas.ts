@@ -6,6 +6,7 @@ import {
   updateCanvasAssignmentOverride,
   deleteCanvasAssignmentOverride,
   fetchCanvasAssignmentOverrides,
+  parseCanvasAuthError,
   withCanvasRetry
 } from '@@/server/utils/canvas'
 import { notifyCbtfCanvasOverrideFailure } from '@@/server/utils/services/alert.service'
@@ -50,15 +51,53 @@ export function isPlainCanvasOrNewQuizzes(assignment: {
 export interface InstructorCanvasIdentityResult {
   apiKey: string
   identityId: string
+  role?: string
+  userId?: string
 }
 
-export async function findInstructorCanvasIdentity(
+/**
+ * Marks an LtiIdentity's Canvas API token as expired/invalid so it is skipped
+ * in future Canvas API calls until the user updates their token.
+ */
+export async function markLtiIdentityTokenExpired(
+  identityId: string,
+  errorMessage: string,
+  expiredAt?: Date | null
+): Promise<void> {
+  try {
+    await prisma.ltiIdentity.update({
+      where: { id: identityId },
+      data: {
+        platformApiKeyExpiredAt: expiredAt || new Date(),
+        platformApiKeyError: errorMessage.slice(0, 500)
+      }
+    })
+  } catch (err) {
+    console.warn(`[CBTF Canvas Override] Failed to mark LtiIdentity ${identityId} as expired:`, err)
+  }
+}
+
+/**
+ * Finds all non-expired instructor/TA Canvas API tokens for a course, ordered by priority:
+ * 1. preferredUserId (if provided)
+ * 2. TEACHER in the student's specific section
+ * 3. TEACHER anywhere in the course
+ * 4. TA in the student's specific section
+ * 5. TA anywhere in the course
+ */
+export async function findInstructorCanvasIdentities(
   courseId: string,
   courseSectionId: string | null | undefined,
   platformId: string,
   preferredUserId?: string | null
-): Promise<InstructorCanvasIdentityResult | null> {
-  // 0. Try preferred user if provided
+): Promise<InstructorCanvasIdentityResult[]> {
+  const candidates: Array<{
+    tier: number
+    updatedAt: number
+    result: InstructorCanvasIdentityResult
+  }> = []
+  const seenIdentityIds = new Set<string>()
+
   if (preferredUserId) {
     const preferredUser = await prisma.user.findUnique({
       where: { id: preferredUserId },
@@ -66,53 +105,28 @@ export async function findInstructorCanvasIdentity(
         ltiIdentities: {
           where: {
             platformId,
-            platformApiKey: { not: null }
+            platformApiKey: { not: null },
+            platformApiKeyExpiredAt: null
           }
         }
       }
     })
     const identity = preferredUser?.ltiIdentities?.[0]
-    if (identity?.platformApiKey) {
-      return { apiKey: identity.platformApiKey, identityId: identity.id }
-    }
-  }
-  // 1. Try finding an instructor with an API key enrolled in the student's specific section
-  if (courseSectionId) {
-    const sectionTeacher = await prisma.enrollment.findFirst({
-      where: {
-        courseSectionId,
-        role: { in: ['TEACHER', 'TA'] },
-        user: {
-          ltiIdentities: {
-            some: {
-              platformId,
-              platformApiKey: { not: null }
-            }
-          }
+    if (identity?.platformApiKey && !seenIdentityIds.has(identity.id)) {
+      seenIdentityIds.add(identity.id)
+      candidates.push({
+        tier: 0,
+        updatedAt: identity.updatedAt ? new Date(identity.updatedAt).getTime() : 0,
+        result: {
+          apiKey: identity.platformApiKey,
+          identityId: identity.id,
+          userId: preferredUserId
         }
-      },
-      include: {
-        user: {
-          include: {
-            ltiIdentities: {
-              where: {
-                platformId,
-                platformApiKey: { not: null }
-              }
-            }
-          }
-        }
-      }
-    })
-
-    const identity = sectionTeacher?.user?.ltiIdentities?.[0]
-    if (identity?.platformApiKey) {
-      return { apiKey: identity.platformApiKey, identityId: identity.id }
+      })
     }
   }
 
-  // 2. Fall back to any instructor with an API key in the course
-  const courseTeacher = await prisma.enrollment.findFirst({
+  const enrollments = await prisma.enrollment.findMany({
     where: {
       courseId,
       role: { in: ['TEACHER', 'TA'] },
@@ -120,7 +134,8 @@ export async function findInstructorCanvasIdentity(
         ltiIdentities: {
           some: {
             platformId,
-            platformApiKey: { not: null }
+            platformApiKey: { not: null },
+            platformApiKeyExpiredAt: null
           }
         }
       }
@@ -131,7 +146,8 @@ export async function findInstructorCanvasIdentity(
           ltiIdentities: {
             where: {
               platformId,
-              platformApiKey: { not: null }
+              platformApiKey: { not: null },
+              platformApiKeyExpiredAt: null
             }
           }
         }
@@ -139,12 +155,56 @@ export async function findInstructorCanvasIdentity(
     }
   })
 
-  const identity = courseTeacher?.user?.ltiIdentities?.[0]
-  if (identity?.platformApiKey) {
-    return { apiKey: identity.platformApiKey, identityId: identity.id }
+  for (const enr of enrollments) {
+    const identity = enr.user?.ltiIdentities?.[0]
+    if (!identity?.platformApiKey) {
+      continue
+    }
+    if (identity.id) {
+      if (seenIdentityIds.has(identity.id)) continue
+      seenIdentityIds.add(identity.id)
+    }
+
+    const isTeacher = enr.role === 'TEACHER'
+    const isSameSection = Boolean(courseSectionId && enr.courseSectionId === courseSectionId)
+    let tier = 4
+    if (isTeacher && isSameSection) tier = 1
+    else if (isTeacher) tier = 2
+    else if (isSameSection) tier = 3
+
+    candidates.push({
+      tier,
+      updatedAt: identity.updatedAt ? new Date(identity.updatedAt).getTime() : 0,
+      result: {
+        apiKey: identity.platformApiKey,
+        identityId: identity.id,
+        role: enr.role,
+        userId: enr.userId
+      }
+    })
   }
 
-  return null
+  candidates.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier
+    return b.updatedAt - a.updatedAt
+  })
+
+  return candidates.map((c) => c.result)
+}
+
+export async function findInstructorCanvasIdentity(
+  courseId: string,
+  courseSectionId: string | null | undefined,
+  platformId: string,
+  preferredUserId?: string | null
+): Promise<InstructorCanvasIdentityResult | null> {
+  const identities = await findInstructorCanvasIdentities(
+    courseId,
+    courseSectionId,
+    platformId,
+    preferredUserId
+  )
+  return identities[0] || null
 }
 
 export async function findInstructorCanvasApiKey(
@@ -254,12 +314,14 @@ export async function syncCbtfReservationCanvasOverride(
   const studentEnrollment = reservation.user.enrollments.find((e) => e.courseId === course.id)
   const courseSectionId = studentEnrollment?.courseSectionId
 
-  const instructor = await findInstructorCanvasIdentity(course.id, courseSectionId, platform.id)
-  if (!instructor?.apiKey) {
+  const instructorCandidates = await findInstructorCanvasIdentities(
+    course.id,
+    courseSectionId,
+    platform.id
+  )
+  if (instructorCandidates.length === 0) {
     return { status: 'skipped', reason: 'no_instructor_key' }
   }
-  const apiKey = instructor.apiKey
-  const identityId = instructor.identityId
 
   // 5. Build override payload: available from start, due & lock at end
   const unlock_at =
@@ -275,80 +337,206 @@ export async function syncCbtfReservationCanvasOverride(
   const title = 'CBTF Exam Slot'
 
   try {
-    let overrideIdToUpdate = reservation.canvasOverrideId
+    let lastAuthError: any = null
 
-    // If reservation has no canvasOverrideId, check if one already exists for this student & assignment
-    if (!overrideIdToUpdate) {
-      // 1. Check if another reservation for this student & assignment has a canvasOverrideId
-      const priorReservation = await prisma.cbtfReservation.findFirst({
-        where: {
-          assignmentId: assignment.id,
-          userId: reservation.userId,
-          canvasOverrideId: { not: null },
-          id: { not: reservation.id }
-        },
-        select: { canvasOverrideId: true }
-      })
+    for (const instructor of instructorCandidates) {
+      const apiKey = instructor.apiKey
+      const identityId = instructor.identityId
 
-      if (priorReservation?.canvasOverrideId) {
-        overrideIdToUpdate = priorReservation.canvasOverrideId
-      } else {
-        // 2. Check local AssignmentOverrideStudent
-        const localOverrideStudent = await prisma.assignmentOverrideStudent.findFirst({
-          where: {
-            userId: reservation.userId,
-            override: {
+      try {
+        let overrideIdToUpdate = reservation.canvasOverrideId
+
+        // If reservation has no canvasOverrideId, check if one already exists for this student & assignment
+        if (!overrideIdToUpdate) {
+          // 1. Check if another reservation for this student & assignment has a canvasOverrideId
+          const priorReservation = await prisma.cbtfReservation.findFirst({
+            where: {
               assignmentId: assignment.id,
-              canvasOverrideId: { not: null }
-            }
-          },
-          include: {
-            override: { select: { canvasOverrideId: true } }
-          }
-        })
+              userId: reservation.userId,
+              canvasOverrideId: { not: null },
+              id: { not: reservation.id }
+            },
+            select: { canvasOverrideId: true }
+          })
 
-        if (localOverrideStudent?.override?.canvasOverrideId) {
-          overrideIdToUpdate = localOverrideStudent.override.canvasOverrideId
-        } else {
-          // 3. Query Canvas API directly for existing overrides targeting this student
-          const existingCanvasOverrides = await fetchCanvasAssignmentOverrides(
+          if (priorReservation?.canvasOverrideId) {
+            overrideIdToUpdate = priorReservation.canvasOverrideId
+          } else {
+            // 2. Check local AssignmentOverrideStudent
+            const localOverrideStudent = await prisma.assignmentOverrideStudent.findFirst({
+              where: {
+                userId: reservation.userId,
+                override: {
+                  assignmentId: assignment.id,
+                  canvasOverrideId: { not: null }
+                }
+              },
+              include: {
+                override: { select: { canvasOverrideId: true } }
+              }
+            })
+
+            if (localOverrideStudent?.override?.canvasOverrideId) {
+              overrideIdToUpdate = localOverrideStudent.override.canvasOverrideId
+            } else {
+              // 3. Query Canvas API directly for existing overrides targeting this student
+              const existingCanvasOverrides = await fetchCanvasAssignmentOverrides(
+                domain,
+                canvasCourseId,
+                canvasAssignmentId,
+                apiKey,
+                {
+                  ...(identityId ? { identityId } : {}),
+                  throwOnAuthError: true
+                }
+              )
+              const matchedOverride = existingCanvasOverrides.find(
+                (o) => Array.isArray(o.student_ids) && o.student_ids.includes(studentCanvasId)
+              )
+              if (matchedOverride?.id) {
+                overrideIdToUpdate = matchedOverride.id.toString()
+              }
+            }
+          }
+        }
+
+        // A. Update existing override if canvasOverrideId already exists or was reconciled
+        if (overrideIdToUpdate) {
+          try {
+            const updated = await updateCanvasAssignmentOverride(
+              domain,
+              canvasCourseId,
+              canvasAssignmentId,
+              overrideIdToUpdate,
+              { unlock_at, due_at, lock_at },
+              apiKey,
+              ...(identityId ? [{ identityId }] : [])
+            )
+
+            const overrideIdStr = updated.id.toString()
+
+            // Link canvasOverrideId onto the current CBTF reservation if not already linked
+            if (reservation.canvasOverrideId !== overrideIdStr) {
+              await prisma.cbtfReservation.update({
+                where: { id: reservation.id },
+                data: { canvasOverrideId: overrideIdStr }
+              })
+            }
+
+            // Upsert local AssignmentOverride record
+            const localOverride = await prisma.assignmentOverride.upsert({
+              where: {
+                assignmentId_canvasOverrideId: {
+                  assignmentId: assignment.id,
+                  canvasOverrideId: overrideIdStr
+                }
+              },
+              update: {
+                title,
+                availableFrom: reservation.startTime,
+                dueDate: reservation.endTime,
+                acceptUntil: reservation.endTime
+              },
+              create: {
+                assignmentId: assignment.id,
+                canvasOverrideId: overrideIdStr,
+                title,
+                availableFrom: reservation.startTime,
+                dueDate: reservation.endTime,
+                acceptUntil: reservation.endTime
+              }
+            })
+
+            // Link individual student in join table
+            await prisma.assignmentOverrideStudent.upsert({
+              where: {
+                overrideId_userId: {
+                  overrideId: localOverride.id,
+                  userId: reservation.userId
+                }
+              },
+              update: {},
+              create: {
+                overrideId: localOverride.id,
+                userId: reservation.userId
+              }
+            })
+
+            return { status: 'updated', overrideId: overrideIdStr }
+          } catch (updateErr: any) {
+            // If 404 (override was deleted in Canvas), fall through to create a new one
+            if (updateErr?.statusCode !== 404 && updateErr?.response?.status !== 404) {
+              throw updateErr
+            }
+          }
+        }
+
+        // B. Create a new individual override in Canvas
+        let created: any
+        try {
+          created = await createCanvasAssignmentOverride(
             domain,
             canvasCourseId,
             canvasAssignmentId,
-            apiKey
+            {
+              student_ids: [studentCanvasId],
+              title,
+              unlock_at,
+              due_at,
+              lock_at
+            },
+            apiKey,
+            ...(identityId ? [{ identityId }] : [])
           )
-          const matchedOverride = existingCanvasOverrides.find(
-            (o) => Array.isArray(o.student_ids) && o.student_ids.includes(studentCanvasId)
-          )
-          if (matchedOverride?.id) {
-            overrideIdToUpdate = matchedOverride.id.toString()
+        } catch (createErr: any) {
+          // Fallback: If Canvas rejects because override already exists for student, fetch and update it
+          const isTargetedConflict =
+            createErr?.message?.includes('already targeted') ||
+            createErr?.status === 400 ||
+            createErr?.statusCode === 400
+
+          if (isTargetedConflict) {
+            const existingOverrides = await fetchCanvasAssignmentOverrides(
+              domain,
+              canvasCourseId,
+              canvasAssignmentId,
+              apiKey,
+              {
+                ...(identityId ? { identityId } : {}),
+                throwOnAuthError: true
+              }
+            )
+            const matched = existingOverrides.find(
+              (o) => Array.isArray(o.student_ids) && o.student_ids.includes(studentCanvasId)
+            )
+            if (matched?.id) {
+              const updated = await updateCanvasAssignmentOverride(
+                domain,
+                canvasCourseId,
+                canvasAssignmentId,
+                matched.id.toString(),
+                { unlock_at, due_at, lock_at },
+                apiKey,
+                ...(identityId ? [{ identityId }] : [])
+              )
+              const overrideIdStr = updated.id.toString()
+              await prisma.cbtfReservation.update({
+                where: { id: reservation.id },
+                data: { canvasOverrideId: overrideIdStr }
+              })
+              return { status: 'updated', overrideId: overrideIdStr }
+            }
           }
+          throw createErr
         }
-      }
-    }
 
-    // A. Update existing override if canvasOverrideId already exists or was reconciled
-    if (overrideIdToUpdate) {
-      try {
-        const updated = await updateCanvasAssignmentOverride(
-          domain,
-          canvasCourseId,
-          canvasAssignmentId,
-          overrideIdToUpdate,
-          { unlock_at, due_at, lock_at },
-          apiKey,
-          ...(identityId ? [{ identityId }] : [])
-        )
+        const overrideIdStr = created.id.toString()
 
-        const overrideIdStr = updated.id.toString()
-
-        // Link canvasOverrideId onto the current CBTF reservation if not already linked
-        if (reservation.canvasOverrideId !== overrideIdStr) {
-          await prisma.cbtfReservation.update({
-            where: { id: reservation.id },
-            data: { canvasOverrideId: overrideIdStr }
-          })
-        }
+        // Persist canvasOverrideId onto the CBTF reservation
+        await prisma.cbtfReservation.update({
+          where: { id: reservation.id },
+          data: { canvasOverrideId: overrideIdStr }
+        })
 
         // Upsert local AssignmentOverride record
         const localOverride = await prisma.assignmentOverride.upsert({
@@ -389,119 +577,26 @@ export async function syncCbtfReservationCanvasOverride(
           }
         })
 
-        return { status: 'updated', overrideId: overrideIdStr }
-      } catch (updateErr: any) {
-        // If 404 (override was deleted in Canvas), fall through to create a new one
-        if (updateErr?.statusCode !== 404 && updateErr?.response?.status !== 404) {
-          throw updateErr
-        }
-      }
-    }
-
-    // B. Create a new individual override in Canvas
-    let created: any
-    try {
-      created = await createCanvasAssignmentOverride(
-        domain,
-        canvasCourseId,
-        canvasAssignmentId,
-        {
-          student_ids: [studentCanvasId],
-          title,
-          unlock_at,
-          due_at,
-          lock_at
-        },
-        apiKey,
-        ...(identityId ? [{ identityId }] : [])
-      )
-    } catch (createErr: any) {
-      // Fallback: If Canvas rejects because override already exists for student, fetch and update it
-      const isTargetedConflict =
-        createErr?.message?.includes('already targeted') ||
-        createErr?.status === 400 ||
-        createErr?.statusCode === 400
-
-      if (isTargetedConflict) {
-        const existingOverrides = await fetchCanvasAssignmentOverrides(
-          domain,
-          canvasCourseId,
-          canvasAssignmentId,
-          apiKey,
-          ...(identityId ? [{ identityId }] : [])
-        )
-        const matched = existingOverrides.find(
-          (o) => Array.isArray(o.student_ids) && o.student_ids.includes(studentCanvasId)
-        )
-        if (matched?.id) {
-          const updated = await updateCanvasAssignmentOverride(
-            domain,
-            canvasCourseId,
-            canvasAssignmentId,
-            matched.id.toString(),
-            { unlock_at, due_at, lock_at },
-            apiKey,
-            ...(identityId ? [{ identityId }] : [])
+        return { status: 'created', overrideId: overrideIdStr }
+      } catch (candidateErr: any) {
+        const authErr = parseCanvasAuthError(candidateErr)
+        if (authErr.isAuthError) {
+          lastAuthError = new Error(
+            `${candidateErr?.message || '401 Unauthorized'} (${authErr.message})`
           )
-          const overrideIdStr = updated.id.toString()
-          await prisma.cbtfReservation.update({
-            where: { id: reservation.id },
-            data: { canvasOverrideId: overrideIdStr }
-          })
-          return { status: 'updated', overrideId: overrideIdStr }
+          if (authErr.isTokenExpiredOrInvalid && identityId) {
+            await markLtiIdentityTokenExpired(identityId, authErr.message, authErr.expiredAt)
+          }
+          console.warn(
+            `[CBTF Canvas Override] Auth failure for identity ${identityId || 'unknown'} (${authErr.message}); falling back to next token if available.`
+          )
+          continue
         }
+        throw candidateErr
       }
-      throw createErr
     }
 
-    const overrideIdStr = created.id.toString()
-
-    // Persist canvasOverrideId onto the CBTF reservation
-    await prisma.cbtfReservation.update({
-      where: { id: reservation.id },
-      data: { canvasOverrideId: overrideIdStr }
-    })
-
-    // Upsert local AssignmentOverride record
-    const localOverride = await prisma.assignmentOverride.upsert({
-      where: {
-        assignmentId_canvasOverrideId: {
-          assignmentId: assignment.id,
-          canvasOverrideId: overrideIdStr
-        }
-      },
-      update: {
-        title,
-        availableFrom: reservation.startTime,
-        dueDate: reservation.endTime,
-        acceptUntil: reservation.endTime
-      },
-      create: {
-        assignmentId: assignment.id,
-        canvasOverrideId: overrideIdStr,
-        title,
-        availableFrom: reservation.startTime,
-        dueDate: reservation.endTime,
-        acceptUntil: reservation.endTime
-      }
-    })
-
-    // Link individual student in join table
-    await prisma.assignmentOverrideStudent.upsert({
-      where: {
-        overrideId_userId: {
-          overrideId: localOverride.id,
-          userId: reservation.userId
-        }
-      },
-      update: {},
-      create: {
-        overrideId: localOverride.id,
-        userId: reservation.userId
-      }
-    })
-
-    return { status: 'created', overrideId: overrideIdStr }
+    throw lastAuthError || new Error('All available Canvas API tokens failed authorization')
   } catch (err: any) {
     const errorMsg = err?.message || String(err)
     console.error(`[CBTF Canvas Override] Sync failed for reservation ${reservation.id}:`, errorMsg)
@@ -575,10 +670,14 @@ export async function deleteCbtfReservationCanvasOverride(reservationId: string)
   const studentEnrollment = reservation.user.enrollments.find((e) => e.courseId === course.id)
   const courseSectionId = studentEnrollment?.courseSectionId
 
-  const instructor = await findInstructorCanvasIdentity(course.id, courseSectionId, platform.id)
+  const instructorCandidates = await findInstructorCanvasIdentities(
+    course.id,
+    courseSectionId,
+    platform.id
+  )
   const overrideId = reservation.canvasOverrideId
 
-  if (instructor?.apiKey) {
+  for (const instructor of instructorCandidates) {
     try {
       await deleteCanvasAssignmentOverride(
         domain,
@@ -588,11 +687,24 @@ export async function deleteCbtfReservationCanvasOverride(reservationId: string)
         instructor.apiKey,
         ...(instructor.identityId ? [{ identityId: instructor.identityId }] : [])
       )
+      break
     } catch (err: any) {
+      const authErr = parseCanvasAuthError(err)
+      if (authErr.isAuthError) {
+        if (authErr.isTokenExpiredOrInvalid && instructor.identityId) {
+          await markLtiIdentityTokenExpired(
+            instructor.identityId,
+            authErr.message,
+            authErr.expiredAt
+          )
+        }
+        continue
+      }
       console.warn(
         `[CBTF Canvas Override] Could not delete override ${overrideId} from Canvas:`,
         err.message
       )
+      break
     }
   }
 

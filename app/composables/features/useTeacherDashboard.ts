@@ -143,6 +143,11 @@ export const useTeacherDashboard = () => {
   )
 
   const canSync = computed(() => syncStatus.value?.data?.canSync ?? false)
+  const hasApiKey = computed(() => syncStatus.value?.data?.hasApiKey ?? canSync.value)
+  const isTokenExpired = computed(() => syncStatus.value?.data?.isExpired ?? false)
+  const tokenExpiredAt = computed(() => syncStatus.value?.data?.expiredAt ?? null)
+  const tokenError = computed(() => syncStatus.value?.data?.tokenError ?? null)
+  const tokenUpdatedAt = computed(() => syncStatus.value?.data?.tokenUpdatedAt ?? null)
   const platformName = computed(() => syncStatus.value?.data?.platformName || 'Canvas')
   const syncing = ref(false)
   const apiKeyModalOpen = ref(false)
@@ -182,6 +187,9 @@ export const useTeacherDashboard = () => {
       })
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Sync failed',
         description: err.data?.message || err.data?.statusMessage || err.message,
@@ -213,6 +221,9 @@ export const useTeacherDashboard = () => {
       await syncAssignments(false)
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to save API key',
         description:
@@ -275,6 +286,9 @@ export const useTeacherDashboard = () => {
       })
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to Sync Canvas Overrides',
         description:
@@ -336,6 +350,9 @@ export const useTeacherDashboard = () => {
       })
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to Repair CBTF Timezones',
         description:
@@ -388,6 +405,9 @@ export const useTeacherDashboard = () => {
       })
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to Repair Pass Redemptions',
         description:
@@ -435,6 +455,9 @@ export const useTeacherDashboard = () => {
       }
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to Sync PassPort',
         description:
@@ -462,6 +485,9 @@ export const useTeacherDashboard = () => {
       })
     } catch (err: any) {
       console.error(err)
+      if (err?.statusCode === 401 || err?.data?.statusCode === 401) {
+        await refreshSyncStatus()
+      }
       toast.add({
         title: 'Failed to update assignment',
         description:
@@ -530,6 +556,11 @@ export const useTeacherDashboard = () => {
 
     // Sync & API Key
     canSync,
+    hasApiKey,
+    isTokenExpired,
+    tokenExpiredAt,
+    tokenError,
+    tokenUpdatedAt,
     platformName,
     syncing,
     apiKeyModalOpen,

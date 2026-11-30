@@ -1,9 +1,10 @@
-import { defineEventHandler } from 'h3'
+import { defineEventHandler, createError } from 'h3'
 import prisma from '@@/server/utils/db'
 import type { ApiResponse } from '@@/shared/types/api'
 import type { AssignmentRow } from '@@/shared/models/assignment'
 import { getCourseAssignments } from '@@/server/utils/assignments'
 import { syncCourseAssignmentsFromCanvas } from '@@/server/utils/canvas-sync'
+import { parseCanvasAuthError } from '@@/server/utils/canvas'
 
 export default defineEventHandler(async (event): Promise<ApiResponse<AssignmentRow[]>> => {
   const session = await getUserSession(event)
@@ -84,9 +85,29 @@ export default defineEventHandler(async (event): Promise<ApiResponse<AssignmentR
   }
 
   // 2. Delegate synchronization to headless utility
-  await syncCourseAssignmentsFromCanvas(course.id, platformIdentity.platformApiKey, {
-    identityId: platformIdentity.id
-  })
+  try {
+    await syncCourseAssignmentsFromCanvas(course.id, platformIdentity.platformApiKey, {
+      identityId: platformIdentity.id
+    })
+  } catch (err: any) {
+    const authErr = parseCanvasAuthError(err)
+    if (authErr.isAuthError) {
+      if (authErr.isTokenExpiredOrInvalid) {
+        await prisma.ltiIdentity.update({
+          where: { id: platformIdentity.id },
+          data: {
+            platformApiKeyExpiredAt: authErr.expiredAt || new Date(),
+            platformApiKeyError: authErr.message.slice(0, 500)
+          }
+        })
+      }
+      throw createError({
+        statusCode: 401,
+        statusMessage: `Your Canvas API access token is expired or unauthorized (${authErr.message}). Please update your token in the course dashboard.`
+      })
+    }
+    throw err
+  }
 
   // 3. Return updated assignment list with complete projection including published status
   const assignments = await getCourseAssignments(course.id, user.id)

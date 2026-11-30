@@ -1,7 +1,44 @@
 <template>
   <UModal v-model:open="isOpen" :title="modalTitle" :description="modalDescription">
     <template #body>
-      <div class="space-y-6">
+      <div class="space-y-5">
+        <!-- Token Status Banner -->
+        <div
+          v-if="isExpired"
+          class="p-4 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200 space-y-1.5 text-sm"
+        >
+          <div class="flex items-center gap-2 font-semibold text-red-800 dark:text-red-300">
+            <UIcon name="i-lucide-alert-triangle" class="w-4 h-4 shrink-0" />
+            <span>{{ platformName || 'Canvas' }} Access Token Expired</span>
+          </div>
+          <p class="text-xs leading-relaxed">
+            Your saved token was rejected by {{ platformName || 'Canvas' }} and is currently
+            disabled for automatic syncs and CBTF overrides.
+            <span v-if="formattedExpiredAt"> (Detected/Expired: {{ formattedExpiredAt }})</span>
+          </p>
+          <p
+            v-if="tokenError"
+            class="text-xs font-mono bg-red-100/80 dark:bg-red-900/40 px-2 py-1 rounded"
+          >
+            {{ tokenError }}
+          </p>
+        </div>
+
+        <div
+          v-else-if="hasApiKey"
+          class="p-4 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 space-y-1 text-sm"
+        >
+          <div class="flex items-center gap-2 font-semibold text-emerald-800 dark:text-emerald-300">
+            <UIcon name="i-lucide-check-circle-2" class="w-4 h-4 shrink-0" />
+            <span>{{ platformName || 'Canvas' }} Access Token Active</span>
+          </div>
+          <p class="text-xs leading-relaxed">
+            Your token is configured and active.
+            <span v-if="formattedUpdatedAt"> Last updated: {{ formattedUpdatedAt }}.</span>
+            Paste a new token below if you want to rotate or replace it.
+          </p>
+        </div>
+
         <!-- Instructions Card -->
         <div
           class="p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg border border-neutral-200 dark:border-neutral-700 space-y-2 text-sm"
@@ -68,7 +105,7 @@
           @click="handleCancel"
         />
         <UButton
-          label="Save & Enable Sync"
+          :label="submitButtonLabel"
           color="primary"
           icon="i-lucide-check"
           :loading="loading"
@@ -82,17 +119,28 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { formatDateInTz } from '@@/shared/utils/timezone'
 
 const props = withDefaults(
   defineProps<{
     open?: boolean
     platformName?: string | null
     loading?: boolean
+    hasApiKey?: boolean
+    isExpired?: boolean
+    expiredAt?: string | null
+    tokenError?: string | null
+    tokenUpdatedAt?: string | null
   }>(),
   {
     open: false,
     platformName: 'Canvas',
-    loading: false
+    loading: false,
+    hasApiKey: false,
+    isExpired: false,
+    expiredAt: null,
+    tokenError: null,
+    tokenUpdatedAt: null
   }
 )
 
@@ -110,10 +158,30 @@ const apiKey = ref('')
 const showKey = ref(false)
 const error = ref('')
 
-const modalTitle = computed(() => `Enable ${props.platformName || 'Canvas'} Assignment Sync`)
-const modalDescription = computed(
-  () =>
-    `Enter your ${props.platformName || 'Canvas'} API Access Token to automatically import and sync assignments.`
+const formattedExpiredAt = computed(() =>
+  props.expiredAt ? formatDateInTz(props.expiredAt) : ''
+)
+const formattedUpdatedAt = computed(() =>
+  props.tokenUpdatedAt ? formatDateInTz(props.tokenUpdatedAt) : ''
+)
+
+const modalTitle = computed(() => {
+  const name = props.platformName || 'Canvas'
+  if (props.isExpired) return `Update Expired ${name} API Token`
+  if (props.hasApiKey) return `Manage ${name} API Token`
+  return `Enable ${name} Assignment Sync`
+})
+
+const modalDescription = computed(() => {
+  const name = props.platformName || 'Canvas'
+  if (props.hasApiKey) {
+    return `View your ${name} API Access Token status or enter a new token to replace it.`
+  }
+  return `Enter your ${name} API Access Token to automatically import and sync assignments.`
+})
+
+const submitButtonLabel = computed(() =>
+  props.hasApiKey ? 'Update Token & Sync' : 'Save & Enable Sync'
 )
 
 // Reset form when modal closes or opens

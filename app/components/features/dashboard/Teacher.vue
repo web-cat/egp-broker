@@ -138,15 +138,33 @@
       </template>
 
       <template #toolbar>
+        <template v-if="canSync">
+          <UButton
+            :loading="syncing"
+            icon="i-lucide-refresh-cw"
+            label="Sync assignments"
+            variant="ghost"
+            color="neutral"
+            class="mr-2"
+            @click="syncAssignments"
+          />
+          <UButton
+            icon="i-lucide-key-round"
+            label="Canvas Token"
+            variant="soft"
+            color="success"
+            class="mr-2"
+            @click="openApiKeyModal"
+          />
+        </template>
         <UButton
-          v-if="canSync"
-          :loading="syncing"
-          icon="i-lucide-refresh-cw"
-          label="Sync assignments"
-          variant="ghost"
-          color="neutral"
+          v-else-if="isTokenExpired"
+          icon="i-lucide-alert-triangle"
+          label="Token Expired — Update"
+          variant="soft"
+          color="error"
           class="mr-2"
-          @click="syncAssignments"
+          @click="openApiKeyModal"
         />
         <UButton
           v-else
@@ -286,6 +304,11 @@
     v-model:open="apiKeyModalOpen"
     :platform-name="platformName"
     :loading="isSavingApiKey"
+    :has-api-key="hasApiKey"
+    :is-expired="isTokenExpired"
+    :expired-at="tokenExpiredAt"
+    :token-error="tokenError"
+    :token-updated-at="tokenUpdatedAt"
     @save="saveApiKey"
   />
 
@@ -450,6 +473,11 @@ const {
 
   // Sync & API Key
   canSync,
+  hasApiKey,
+  isTokenExpired,
+  tokenExpiredAt,
+  tokenError,
+  tokenUpdatedAt,
   platformName,
   syncing,
   apiKeyModalOpen,

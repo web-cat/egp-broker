@@ -44,10 +44,15 @@ export default _defineTask({
         continue
       }
 
-      // Find an instructor identity that has an API key for this course's platform
+      // Find an instructor identity that has a non-expired API key for this course's platform
       const teacherIdentity = course.enrollments
         .flatMap((e) => e.user.ltiIdentities)
-        .find((ident) => ident.platformId === platformId && Boolean(ident.platformApiKey))
+        .find(
+          (ident) =>
+            ident.platformId === platformId &&
+            Boolean(ident.platformApiKey) &&
+            !ident.platformApiKeyExpiredAt
+        )
 
       if (!teacherIdentity?.platformApiKey) {
         // No instructor has provided a Canvas API key for this course

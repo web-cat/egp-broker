@@ -316,6 +316,55 @@ export async function fetchCanvasAssignments(
   return assignments
 }
 
+export interface CanvasAuthErrorInfo {
+  isAuthError: boolean
+  isTokenExpiredOrInvalid: boolean
+  message: string
+  expiredAt: Date | null
+}
+
+/**
+ * Inspects an error thrown by $fetch / canvasFetch to determine whether it is
+ * a Canvas 401 authentication/authorization failure and extracts the error details.
+ */
+export function parseCanvasAuthError(err: any): CanvasAuthErrorInfo {
+  const status = err?.status ?? err?.statusCode ?? err?.response?.status
+  const isAuthError = status === 401
+
+  const data = err?.data ?? err?.response?._data
+  let message = err?.message || String(err)
+  let expiredAt: Date | null = null
+
+  if (data && Array.isArray(data.errors) && data.errors.length > 0) {
+    const firstErr = data.errors[0]
+    if (firstErr?.message) {
+      message = firstErr.message
+    }
+    if (firstErr?.expired_at) {
+      const parsed = new Date(firstErr.expired_at)
+      if (!isNaN(parsed.getTime())) {
+        expiredAt = parsed
+      }
+    }
+  } else if (typeof data?.message === 'string' && data.message.trim()) {
+    message = data.message
+  }
+
+  const lower = message.toLowerCase()
+  const isTokenExpiredOrInvalid =
+    isAuthError &&
+    (lower.includes('expired access token') ||
+      lower.includes('invalid access token') ||
+      expiredAt !== null)
+
+  return {
+    isAuthError,
+    isTokenExpiredOrInvalid,
+    message,
+    expiredAt
+  }
+}
+
 /**
  * Fetches overrides for a single assignment directly from the Canvas API.
  */
@@ -324,7 +373,7 @@ export async function fetchCanvasAssignmentOverrides(
   courseId: string,
   assignmentId: number | string,
   accessToken: string,
-  options?: { identityId?: string }
+  options?: { identityId?: string; throwOnAuthError?: boolean }
 ): Promise<CanvasAssignmentOverride[]> {
   const url = `https://${domain}/api/v1/courses/${courseId}/assignments/${assignmentId}/overrides`
   try {
@@ -333,6 +382,9 @@ export async function fetchCanvasAssignmentOverrides(
     })
     return Array.isArray(res.data) ? res.data : []
   } catch (err: any) {
+    if (options?.throwOnAuthError && parseCanvasAuthError(err).isAuthError) {
+      throw err
+    }
     console.warn(
       `[Canvas API] Could not fetch individual overrides for assignment ${assignmentId}:`,
       err.message

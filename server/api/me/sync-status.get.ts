@@ -43,19 +43,33 @@ export default defineEventHandler(async (event): Promise<ApiResponse<SyncStatusR
     user.currentCourse.deployment.platform.issuer ||
     'Canvas'
 
-  // Check for identity with API key
+  // Check for identity for this platform (including whether key is expired)
   const identity = await prisma.ltiIdentity.findFirst({
     where: {
       userId: session.user.id,
-      platformId: platformId,
-      platformApiKey: { not: null }
+      platformId: platformId
+    },
+    select: {
+      id: true,
+      platformApiKey: true,
+      platformApiKeyExpiredAt: true,
+      platformApiKeyError: true,
+      updatedAt: true
     }
   })
+
+  const hasApiKey = Boolean(identity?.platformApiKey)
+  const isExpired = Boolean(identity?.platformApiKey && identity?.platformApiKeyExpiredAt)
 
   return {
     statusCode: 200,
     data: {
-      canSync: !!identity,
+      canSync: hasApiKey && !isExpired,
+      hasApiKey,
+      isExpired,
+      expiredAt: identity?.platformApiKeyExpiredAt?.toISOString() ?? null,
+      tokenError: identity?.platformApiKeyError ?? null,
+      tokenUpdatedAt: hasApiKey && identity?.updatedAt ? identity.updatedAt.toISOString() : null,
       hasCourseContext: true,
       platformName
     }

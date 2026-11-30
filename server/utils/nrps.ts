@@ -522,6 +522,7 @@ export async function syncCourseRosterFromNrps(courseId: string): Promise<{
           where: {
             platformId: platform.id,
             platformApiKey: { not: null },
+            platformApiKeyExpiredAt: null,
             user: {
               enrollments: {
                 some: {
