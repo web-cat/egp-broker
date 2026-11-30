@@ -983,6 +983,7 @@
     <StudentAssignmentNoticeModal
       v-model:open="isNoticeModalOpen"
       :course-id="courseId"
+      :assignments="courseAssignments.length > 0 ? courseAssignments : undefined"
       @uploaded="() => refreshFeed()"
     />
   </div>
@@ -1032,6 +1033,31 @@ const consoleState =
 
 const courseGtasData = consoleState.courseGtasData ?? ref(null)
 const courseShiftsData = consoleState.courseShiftsData ?? ref(null)
+const courseAssignmentsData = consoleState.courseAssignmentsData ?? ref(null)
+
+const courseAssignments = computed(() => {
+  const fromApi = courseAssignmentsData.value?.data
+  if (Array.isArray(fromApi) && fromApi.length > 0) {
+    return fromApi
+  }
+
+  const map = new Map<string, { id: string; title: string }>()
+  const allRes = [
+    ...(consoleState.reservations?.value || []),
+    ...(activeInterview.value ? [activeInterview.value] : []),
+    ...(expectedArrivals.value || []),
+    ...(completedList.value || [])
+  ]
+  for (const r of allRes) {
+    if (r?.assignment?.id && !map.has(r.assignment.id)) {
+      map.set(r.assignment.id, {
+        id: r.assignment.id,
+        title: r.assignment.title || 'Untitled Assignment'
+      })
+    }
+  }
+  return Array.from(map.values())
+})
 
 const {
   activeInterview,

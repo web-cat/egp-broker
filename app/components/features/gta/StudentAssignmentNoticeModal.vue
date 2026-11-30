@@ -138,10 +138,25 @@ const fetchAssignments = async () => {
     }
   } catch (err: any) {
     console.error('Failed to load assignments for notice upload:', err)
+    errorMessage.value =
+      err?.data?.statusMessage || err?.message || 'Failed to load course assignments.'
   } finally {
     loadingAssignments.value = false
   }
 }
+
+watch(
+  () => props.assignments,
+  (newAssignments) => {
+    if (newAssignments && newAssignments.length > 0) {
+      availableAssignments.value = newAssignments
+      if (!selectedAssignmentId.value) {
+        selectedAssignmentId.value = props.initialAssignmentId || newAssignments[0]?.id || ''
+      }
+    }
+  },
+  { immediate: true }
+)
 
 watch(
   () => props.open,

@@ -206,4 +206,50 @@ describe('StudentAssignmentNoticeModal.vue', () => {
     const selects = wrapper.findAll('select')
     expect(selects.length).toBe(0)
   })
+
+  it('reactively populates assignment options when assignments prop updates', async () => {
+    const wrapper = mount(StudentAssignmentNoticeModal, {
+      props: {
+        open: true,
+        courseId: 'course-1',
+        assignments: undefined
+      },
+      global: { stubs }
+    })
+
+    await wrapper.setProps({
+      assignments: [
+        { id: 'asg-1', title: 'Project 1' },
+        { id: 'asg-2', title: 'Project 2' }
+      ]
+    })
+
+    const options = wrapper.findAll('select option')
+    expect(options).toHaveLength(2)
+    expect(options[0].text()).toBe('Project 1')
+    expect(options[1].text()).toBe('Project 2')
+  })
+
+  it('surfaces error message if fetching course assignments fails', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockRejectedValue({
+        data: { statusMessage: 'Failed to load assignments' }
+      })
+    )
+
+    const wrapper = mount(StudentAssignmentNoticeModal, {
+      props: {
+        open: true,
+        courseId: 'course-1'
+      },
+      global: { stubs }
+    })
+
+    // Flush microtasks for async fetchAssignments
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('Failed to load assignments')
+  })
 })

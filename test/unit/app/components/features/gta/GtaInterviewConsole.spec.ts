@@ -117,7 +117,8 @@ describe('GtaInterviewConsole Component', () => {
         '<div data-testid="pagination-stub" :data-page="page" :data-total="total">Pagination</div>'
     },
     StudentAssignmentNoticeModal: {
-      props: ['open', 'courseId'],
+      name: 'StudentAssignmentNoticeModal',
+      props: ['open', 'courseId', 'assignments'],
       emits: ['update:open', 'uploaded'],
       template: '<div v-if="open" data-testid="student-assignment-notice-modal">Notice Modal</div>'
     }
@@ -1022,6 +1023,40 @@ describe('GtaInterviewConsole Component', () => {
       await uploadBtn?.trigger('click')
 
       expect(wrapper.find('[data-testid="student-assignment-notice-modal"]').exists()).toBe(true)
+    })
+
+    it('passes extracted assignments from reservations to StudentAssignmentNoticeModal', async () => {
+      mockActiveInterview.value = null
+      mockExpectedArrivals.value = [
+        {
+          id: 'res-1',
+          status: 'SCHEDULED',
+          startTime: '2026-10-05T10:00:00.000Z',
+          endTime: '2026-10-05T10:10:00.000Z',
+          student: { firstName: 'Alice', lastName: 'Student', email: 'alice@vt.edu' },
+          assignment: { id: 'asg-1', title: 'Project 1' }
+        },
+        {
+          id: 'res-2',
+          status: 'SCHEDULED',
+          startTime: '2026-10-05T10:15:00.000Z',
+          endTime: '2026-10-05T10:25:00.000Z',
+          student: { firstName: 'Bob', lastName: 'Student', email: 'bob@vt.edu' },
+          assignment: { id: 'asg-2', title: 'Project 2' }
+        }
+      ]
+
+      const wrapper = mount(GtaInterviewConsole, {
+        props: { courseId: 'course-1' },
+        global: { stubs }
+      })
+
+      const modal = wrapper.findComponent({ name: 'StudentAssignmentNoticeModal' })
+      expect(modal.exists()).toBe(true)
+      expect(modal.props('assignments')).toEqual([
+        { id: 'asg-1', title: 'Project 1' },
+        { id: 'asg-2', title: 'Project 2' }
+      ])
     })
 
     it('invokes refreshReservationStatus when clicking refresh button on active card', async () => {

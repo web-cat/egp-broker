@@ -242,6 +242,11 @@ export function useGtaInterviewConsole(courseId: string | Ref<string | null | un
     { lazy: true }
   )
 
+  const { data: courseAssignmentsData, refresh: refreshAssignments } = useFetch<ApiResponse<any[]>>(
+    computed(() => (cId.value ? `/api/me/courses/${cId.value}/assignments` : null)),
+    { lazy: true }
+  )
+
   const STALENESS_THRESHOLD_MS = 15 * 60 * 1000 // 15 minutes
   const refreshingStatusIds = ref<Set<string>>(new Set())
 
@@ -418,10 +423,12 @@ export function useGtaInterviewConsole(courseId: string | Ref<string | null | un
     isUpdating,
     courseGtasData,
     courseShiftsData,
+    courseAssignmentsData,
     refreshingStatusIds,
     STALENESS_THRESHOLD_MS,
     refreshGtas,
     refreshShifts,
+    refreshAssignments,
     refreshFeed,
     checkIn,
     cancelCheckIn,
