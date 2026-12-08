@@ -139,20 +139,34 @@
 
             <div
               v-if="state.hasInterviews"
-              class="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-4 border-l-2 border-primary-500/50"
+              class="space-y-4 pl-4 border-l-2 border-primary-500/50"
             >
-              <BaseFormInput
-                v-model="state.interviewWindowStart"
-                name="interviewWindowStart"
-                label="Interview Window Start"
-                type="datetime-local"
-              />
-              <BaseFormInput
-                v-model="state.interviewWindowEnd"
-                name="interviewWindowEnd"
-                label="Interview Window End"
-                type="datetime-local"
-              />
+              <div class="flex items-center justify-between gap-4">
+                <div class="space-y-0.5">
+                  <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                    Require Interview Before Pass Redemption
+                  </p>
+                  <p class="text-xs text-neutral-500">
+                    When enabled, students must complete a TA interview before redeeming a mastery or resubmission pass.
+                  </p>
+                </div>
+                <USwitch v-model="state.requireInterviewForPass" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <BaseFormInput
+                  v-model="state.interviewWindowStart"
+                  name="interviewWindowStart"
+                  label="Interview Window Start"
+                  type="datetime-local"
+                />
+                <BaseFormInput
+                  v-model="state.interviewWindowEnd"
+                  name="interviewWindowEnd"
+                  label="Interview Window End"
+                  type="datetime-local"
+                />
+              </div>
             </div>
           </div>
 
@@ -228,6 +242,7 @@ interface AssignmentData {
   scheduleWindowStart?: string | null
   scheduleWindowEnd?: string | null
   hasInterviews?: boolean | null
+  requireInterviewForPass?: boolean | null
   interviewWindowStart?: string | null
   interviewWindowEnd?: string | null
   eligibilities?: {
@@ -262,6 +277,7 @@ const emit = defineEmits<{
       scheduleWindowStart?: string | null
       scheduleWindowEnd?: string | null
       hasInterviews?: boolean | null
+      requireInterviewForPass?: boolean | null
       interviewWindowStart?: string | null
       interviewWindowEnd?: string | null
     }
@@ -292,6 +308,7 @@ const state = reactive({
   scheduleWindowStart: '',
   scheduleWindowEnd: '',
   hasInterviews: false,
+  requireInterviewForPass: true,
   interviewWindowStart: '',
   interviewWindowEnd: ''
 })
@@ -336,6 +353,7 @@ function syncFormFromProps() {
     state.scheduleWindowStart = toLocalDatetime(assignment.scheduleWindowStart ?? null)
     state.scheduleWindowEnd = toLocalDatetime(assignment.scheduleWindowEnd ?? null)
     state.hasInterviews = !!assignment.hasInterviews
+    state.requireInterviewForPass = assignment.requireInterviewForPass ?? true
     state.interviewWindowStart = toLocalDatetime(assignment.interviewWindowStart ?? null)
     state.interviewWindowEnd = toLocalDatetime(assignment.interviewWindowEnd ?? null)
 
@@ -356,6 +374,7 @@ function syncFormFromProps() {
     state.scheduleWindowStart = ''
     state.scheduleWindowEnd = ''
     state.hasInterviews = false
+    state.requireInterviewForPass = true
     state.interviewWindowStart = ''
     state.interviewWindowEnd = ''
     selectedPassTypeIds.value = []
@@ -392,6 +411,7 @@ const handleSubmit = async () => {
       scheduleWindowEnd:
         state.isSchedulable ? parseDateTimeInput(state.scheduleWindowEnd) : null,
       hasInterviews: state.hasInterviews,
+      requireInterviewForPass: state.hasInterviews ? state.requireInterviewForPass : true,
       interviewWindowStart:
         state.hasInterviews ? parseDateTimeInput(state.interviewWindowStart) : null,
       interviewWindowEnd:

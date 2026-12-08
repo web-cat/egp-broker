@@ -29,6 +29,7 @@ export const assignmentRowSchema = z.object({
   scheduleWindowStart: z.string().nullable().optional(),
   scheduleWindowEnd: z.string().nullable().optional(),
   hasInterviews: z.boolean().default(false),
+  requireInterviewForPass: z.boolean().default(true),
   interviewWindowStart: z.string().nullable().optional(),
   interviewWindowEnd: z.string().nullable().optional(),
   createdAt: z.string(),
@@ -87,6 +88,7 @@ export const createAssignmentSchema = z.object({
   scheduleWindowStart: z.string().nullable().optional(),
   scheduleWindowEnd: z.string().nullable().optional(),
   hasInterviews: z.boolean().optional(),
+  requireInterviewForPass: z.boolean().optional(),
   interviewWindowStart: z.string().nullable().optional(),
   interviewWindowEnd: z.string().nullable().optional()
 })
@@ -109,6 +111,7 @@ export const updateAssignmentSchema = z.object({
   scheduleWindowStart: z.string().nullable().optional(),
   scheduleWindowEnd: z.string().nullable().optional(),
   hasInterviews: z.boolean().optional(),
+  requireInterviewForPass: z.boolean().optional(),
   interviewWindowStart: z.string().nullable().optional(),
   interviewWindowEnd: z.string().nullable().optional(),
   manualPassTypeIds: z.array(z.string()).optional()
@@ -143,6 +146,7 @@ export const initialAssignmentState: Omit<CreateAssignmentData, 'courseId'> = {
   availableFrom: '',
   acceptUntil: '',
   hasInterviews: false,
+  requireInterviewForPass: true,
   interviewWindowStart: null,
   interviewWindowEnd: null
 }

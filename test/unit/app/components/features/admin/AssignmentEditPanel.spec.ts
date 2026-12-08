@@ -297,4 +297,54 @@ describe('AssignmentEditPanel.vue - GTA Grading Interviews', () => {
       })
     )
   })
+
+  it('defaults requireInterviewForPass to true and allows toggling it off when hasInterviews is enabled', async () => {
+    const assignment = {
+      id: 'asg-interview-toggle',
+      title: 'Project 2',
+      dueDate: null,
+      availableFrom: null,
+      acceptUntil: null,
+      hasInterviews: true,
+      eligibilities: []
+    }
+
+    const wrapper = mount(AssignmentEditPanel, {
+      props: {
+        open: true,
+        assignment: assignment as any,
+        courseId: 'course-1',
+        passTypes: []
+      },
+      global: {
+        stubs: globalStubs
+      }
+    })
+
+    await flushPromises()
+
+    const switches = wrapper.findAll('input[role="switch"]')
+    // The last switch rendered inside the v-if="state.hasInterviews" block is requireInterviewForPass
+    const requireSwitch = switches[switches.length - 1]
+    expect(requireSwitch).toBeDefined()
+    expect((requireSwitch!.element as HTMLInputElement).checked).toBe(true)
+
+    await requireSwitch!.setValue(false)
+    await flushPromises()
+
+    const form = wrapper.find('form')
+    await form.trigger('submit')
+    await flushPromises()
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/me/assignments/asg-interview-toggle',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: expect.objectContaining({
+          hasInterviews: true,
+          requireInterviewForPass: false
+        })
+      })
+    )
+  })
 })

@@ -77,6 +77,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
           ? null
           : undefined,
       hasInterviews: body.hasInterviews !== undefined ? body.hasInterviews : undefined,
+      requireInterviewForPass:
+        body.requireInterviewForPass !== undefined ? body.requireInterviewForPass : undefined,
       interviewWindowStart: body.interviewWindowStart
         ? new Date(body.interviewWindowStart)
         : body.interviewWindowStart === null

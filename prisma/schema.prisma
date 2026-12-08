@@ -403,8 +403,10 @@ model Assignment {
   cbtfReservations    CbtfReservation[]
 
   // GTA Interview Scheduling properties
-  hasInterviews       Boolean   @default(false)
-  interviewWindowStart DateTime?
+  hasInterviews           Boolean   @default(false)
+  /// When true (default), students must complete a TA interview before redeeming non-extension passes
+  requireInterviewForPass Boolean   @default(true)
+  interviewWindowStart    DateTime?
   interviewWindowEnd   DateTime?
   gtaInterviewReservations GtaInterviewReservation[]
   studentAssignmentNotices StudentAssignmentNotice[]

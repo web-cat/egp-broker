@@ -41,6 +41,9 @@ vi.mock('@@/server/utils/db', () => ({
     cbtfReservation: {
       findMany: vi.fn().mockResolvedValue([])
     },
+    gtaInterviewReservation: {
+      findFirst: vi.fn().mockResolvedValue(null)
+    },
     $transaction: vi.fn((callback) => callback(prisma))
   }
 }))
@@ -317,6 +320,65 @@ describe('Redemption Utilities', () => {
         statusMessage:
           'You have reached the maximum number of passes (1) allowed for this assignment.'
       })
+    })
+
+    it('blocks non-extension pass redemption without completed interview when requireInterviewForPass is true', async () => {
+      vi.mocked(prisma.studentPassPool.findUnique).mockResolvedValue({
+        id: 'pool1',
+        balance: 2,
+        passType: {
+          id: 'pt1',
+          hoursPerPass: 24,
+          extensionOnly: false,
+          courseId: 'c1'
+        }
+      } as any)
+
+      vi.mocked(prisma.assignment.findUnique).mockResolvedValue({
+        id: 'a1',
+        hasInterviews: true,
+        requireInterviewForPass: true,
+        dueDate: new Date(Date.now() - 1000),
+        passEligibilities: [{ passTypeId: 'pt1' }]
+      } as any)
+
+      vi.mocked(prisma.gtaInterviewReservation.findFirst).mockResolvedValue(null)
+
+      await expect(redeemPass('u1', 'a1', 'pt1')).rejects.toMatchObject({
+        statusCode: 400,
+        statusMessage:
+          'This assignment requires a completed grading interview with a Graduate TA before redeeming a resubmission pass. Please schedule and complete your interview first.'
+      })
+      expect(prisma.gtaInterviewReservation.findFirst).toHaveBeenCalled()
+    })
+
+    it('allows non-extension pass redemption without completed interview when requireInterviewForPass is false', async () => {
+      vi.mocked(prisma.studentPassPool.findUnique).mockResolvedValue({
+        id: 'pool1',
+        balance: 2,
+        passType: {
+          id: 'pt1',
+          hoursPerPass: 24,
+          extensionOnly: false,
+          courseId: 'c1'
+        }
+      } as any)
+
+      vi.mocked(prisma.assignment.findUnique).mockResolvedValue({
+        id: 'a1',
+        hasInterviews: true,
+        requireInterviewForPass: false,
+        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        passEligibilities: [{ passTypeId: 'pt1' }]
+      } as any)
+
+      vi.mocked(prisma.passRedemption.count).mockResolvedValue(0)
+      vi.mocked(prisma.passRedemption.findFirst).mockResolvedValue(null)
+      vi.mocked(prisma.passRedemption.create).mockResolvedValue({ id: 'r3', cost: 1 } as any)
+
+      const result = await redeemPass('u1', 'a1', 'pt1')
+      expect(result.id).toBe('r3')
+      expect(prisma.gtaInterviewReservation.findFirst).not.toHaveBeenCalled()
     })
   })
 })

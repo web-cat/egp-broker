@@ -197,9 +197,13 @@ export async function redeemPass(
         })
       }
 
-      // 2b. If assignment requires interviews and pass is a resubmission pass (!pool.passType.extensionOnly),
+      // 2b. If assignment requires interviews before pass redemption and pass is a resubmission pass (!pool.passType.extensionOnly),
       // verify student has completed an interview
-      if (assignment.hasInterviews && !pool.passType.extensionOnly) {
+      if (
+        assignment.hasInterviews &&
+        assignment.requireInterviewForPass !== false &&
+        !pool.passType.extensionOnly
+      ) {
         const completedInterview = await tx.gtaInterviewReservation.findFirst({
           where: {
             assignmentId,

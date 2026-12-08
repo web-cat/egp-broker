@@ -445,6 +445,7 @@ export async function getCourseAssignments(
         scheduleWindowStart: a.scheduleWindowStart?.toISOString() ?? null,
         scheduleWindowEnd: a.scheduleWindowEnd?.toISOString() ?? null,
         hasInterviews: a.hasInterviews,
+        requireInterviewForPass: a.requireInterviewForPass ?? true,
         interviewWindowStart: a.interviewWindowStart?.toISOString() ?? null,
         interviewWindowEnd: a.interviewWindowEnd?.toISOString() ?? null,
         published: a.published,
@@ -529,6 +530,7 @@ export async function createAssignment(data: CreateAssignmentData) {
       scheduleWindowStart: data.scheduleWindowStart ? new Date(data.scheduleWindowStart) : null,
       scheduleWindowEnd: data.scheduleWindowEnd ? new Date(data.scheduleWindowEnd) : null,
       hasInterviews: data.hasInterviews ?? false,
+      requireInterviewForPass: data.requireInterviewForPass ?? true,
       interviewWindowStart: data.interviewWindowStart ? new Date(data.interviewWindowStart) : null,
       interviewWindowEnd: data.interviewWindowEnd ? new Date(data.interviewWindowEnd) : null
     }
