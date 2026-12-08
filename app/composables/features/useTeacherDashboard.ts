@@ -470,6 +470,47 @@ export const useTeacherDashboard = () => {
     }
   }
 
+  const exportAssignmentInterviews = async (assignment: AssignmentRow) => {
+    try {
+      const blob = await $fetch<Blob>(`/api/me/assignments/${assignment.id}/interviews/export`, {
+        responseType: 'blob'
+      })
+
+      const slug = (assignment.title || 'assignment')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+      const filename = `${slug || 'assignment'}-interviews.csv`
+
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+
+      toast.add({
+        title: 'Interview Data Exported',
+        description: `Downloaded CSV for "${assignment.title || 'Assignment'}".`,
+        color: 'success'
+      })
+    } catch (err: any) {
+      console.error(err)
+      toast.add({
+        title: 'Export Failed',
+        description:
+          err?.data?.statusMessage ||
+          err?.data?.message ||
+          err?.message ||
+          'Could not export interview reservations.',
+        color: 'error'
+      })
+    }
+  }
+
   const toggleAssignmentPublish = async (assignment: AssignmentRow) => {
     try {
       const newPublished = !assignment.published
@@ -575,6 +616,7 @@ export const useTeacherDashboard = () => {
     repairAssignmentCbtfTimezones,
     repairAssignmentCbtfPassRedemptions,
     resyncAssignmentPassPort,
+    exportAssignmentInterviews,
 
     // Assignment & Pass Type Mutations
     toggleAssignmentPublish,
