@@ -1,5 +1,6 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import prisma from '@@/server/utils/db'
+import { resolveReservationLocations } from '@@/server/utils/gta-interview'
 import type { ApiResponse } from '@@/shared/types/api'
 
 export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => {
@@ -29,8 +30,13 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => 
     orderBy: { startTime: 'desc' }
   })
 
+  const locationMap = await resolveReservationLocations(courseId, reservations)
+
   return {
     statusCode: 200,
-    data: reservations
+    data: reservations.map((r) => ({
+      ...r,
+      interviewLocation: locationMap.get(r.id) ?? null
+    }))
   }
 })

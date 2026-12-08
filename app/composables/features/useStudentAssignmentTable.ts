@@ -426,7 +426,7 @@ export function createStudentAssignmentColumns(
             hour: 'numeric',
             minute: '2-digit'
           })
-          return h(
+          const badge = h(
             interactive ? 'button' : 'span',
             {
               ...(interactive ? { type: 'button' } : {}),
@@ -452,6 +452,28 @@ export function createStudentAssignmentColumns(
               `Scheduled (${startTimeStr})`
             ]
           )
+
+          if (res.interviewLocation) {
+            return h('div', { class: 'inline-flex flex-col items-start gap-0.5' }, [
+              badge,
+              h(
+                'span',
+                {
+                  class:
+                    'inline-flex items-center gap-1 text-[11px] text-neutral-500 dark:text-neutral-400 pl-1'
+                },
+                [
+                  h(resolveComponent('UIcon'), {
+                    name: 'i-lucide-map-pin',
+                    class: 'w-3 h-3 shrink-0'
+                  }),
+                  res.interviewLocation
+                ]
+              )
+            ])
+          }
+
+          return badge
         }
 
         if (res.status === 'CHECKED_IN') {

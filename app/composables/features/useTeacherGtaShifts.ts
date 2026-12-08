@@ -17,6 +17,7 @@ export interface GtaShiftItem {
   date: string
   startTime: string
   endTime: string
+  location?: string | null
   user: GtaShiftUser
 }
 
@@ -28,6 +29,7 @@ export interface CourseGtaUser {
   avatarUrl: string | null
   role?: string
   shiftDefinition?: string | null
+  interviewLocation?: string | null
 }
 
 export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null | undefined>) => {
@@ -71,6 +73,7 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     date: string
     startTime: string
     endTime: string
+    location?: string | null
   }) => {
     if (!courseId.value) return
     try {
@@ -100,7 +103,13 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
 
   const updateShift = async (
     id: string,
-    payload: { userId?: string; date?: string; startTime?: string; endTime?: string }
+    payload: {
+      userId?: string
+      date?: string
+      startTime?: string
+      endTime?: string
+      location?: string | null
+    }
   ) => {
     if (!courseId.value) return
     try {
@@ -256,6 +265,7 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     startDate: string
     endDate: string
     shifts: Array<{ dayOfWeek: number; startTime: string; endTime: string }>
+    location?: string | null
     shiftDefinition?: string
   }) => {
     if (!courseId.value) return
@@ -344,6 +354,37 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     }
   }
 
+  const updateStaffInterviewLocation = async (gtaId: string, interviewLocation: string | null) => {
+    if (!courseId.value || !gtaId) return null
+    try {
+      const trimmed = interviewLocation?.trim() || null
+      const res = await $fetch<ApiResponse<{ interviewLocation: string | null }>>(
+        `/api/me/courses/${courseId.value}/gtas/${gtaId}/location`,
+        {
+          method: 'PUT',
+          body: { interviewLocation: trimmed }
+        }
+      )
+      const target = gtas.value.find((g) => g.id === gtaId)
+      if (target) {
+        target.interviewLocation = res.data?.interviewLocation ?? trimmed
+      }
+      toast.add({
+        title: 'Staff Location Saved',
+        description: 'Updated default interview location for this staff member.',
+        color: 'success'
+      })
+      return res.data?.interviewLocation ?? trimmed
+    } catch (err: any) {
+      toast.add({
+        title: 'Failed to Save Staff Location',
+        description: err.data?.statusMessage || err.data?.message || err.message,
+        color: 'error'
+      })
+      throw err
+    }
+  }
+
   return {
     shifts,
     shiftsStatus,
@@ -358,6 +399,7 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     batchGenerateShifts,
     saveGtaShiftDefinition,
     updateInterviewLocation,
+    updateStaffInterviewLocation,
     getShiftDetails,
     rescheduleInterview,
     cancelInterview

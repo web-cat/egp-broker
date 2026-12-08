@@ -10,7 +10,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     throw createError({ statusCode: 400, statusMessage: 'Course ID is required' })
   }
 
-  const { userId, date, startTime, endTime } = await readValidatedBody(event, (body) =>
+  const { userId, date, startTime, endTime, location } = await readValidatedBody(event, (body) =>
     createGtaShiftInputSchema.parse({
       courseId,
       ...body
@@ -20,6 +20,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
   await assertCourseInstructorOrSelfGta(event, courseId, userId)
 
   const shiftDate = new Date(`${date}T00:00:00.000Z`)
+  const normalizedLocation =
+    location === undefined || location === null || location === '' ? null : location
 
   const shift = await prisma.gtaShift.create({
     data: {
@@ -27,7 +29,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
       userId,
       date: shiftDate,
       startTime,
-      endTime
+      endTime,
+      ...(normalizedLocation !== null ? { location: normalizedLocation } : {})
     },
     include: {
       user: {

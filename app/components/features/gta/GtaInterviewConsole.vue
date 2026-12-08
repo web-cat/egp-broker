@@ -166,6 +166,13 @@
             <p class="text-xs font-medium text-neutral-700 dark:text-neutral-300">
               {{ formatSlotRange(activeInterview.startTime, activeInterview.endTime) }}
             </p>
+            <p
+              v-if="activeInterview.interviewLocation || effectiveLocation"
+              class="text-xs text-neutral-600 dark:text-neutral-400 flex items-center gap-1"
+            >
+              <UIcon name="i-lucide-map-pin" class="w-3.5 h-3.5 text-primary-500 shrink-0" />
+              <span>{{ activeInterview.interviewLocation || effectiveLocation }}</span>
+            </p>
           </div>
 
           <!-- Submissions & Assessment Section -->
@@ -481,6 +488,13 @@
                 </p>
                 <p v-if="isInstructorOrAdmin && (reservation.gta || reservation.gtaId)" class="text-sm text-indigo-600 dark:text-indigo-400 font-medium">
                   TA: {{ reservation.gta ? `${reservation.gta.firstName} ${reservation.gta.lastName}` : reservation.gtaId }}
+                </p>
+                <p
+                  v-if="reservation.interviewLocation || effectiveLocation"
+                  class="text-xs text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mt-0.5"
+                >
+                  <UIcon name="i-lucide-map-pin" class="w-3 h-3 shrink-0 text-primary-500" />
+                  <span class="truncate">{{ reservation.interviewLocation || effectiveLocation }}</span>
                 </p>
               </div>
               <UBadge color="neutral" variant="outline" size="sm">

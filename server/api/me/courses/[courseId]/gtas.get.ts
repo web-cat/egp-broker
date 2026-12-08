@@ -15,6 +15,7 @@ export interface CourseGtaDto {
   avatarUrl: string | null
   role?: string
   shiftDefinition?: string | null
+  interviewLocation?: string | null
 }
 
 export default defineEventHandler(async (event): Promise<ApiResponse<CourseGtaDto[]>> => {
@@ -57,7 +58,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<CourseGtaDt
     email: e.user.email,
     avatarUrl: e.user.avatarUrl,
     role: e.role,
-    shiftDefinition: e.shiftDefinition ?? null
+    shiftDefinition: e.shiftDefinition ?? null,
+    interviewLocation: e.interviewLocation ?? null
   }))
 
   // For any GTA without a stored shiftDefinition, check if they already have existing shifts in the course

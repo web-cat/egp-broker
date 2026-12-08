@@ -192,13 +192,35 @@
           </p>
 
           <!-- Select Target GTA -->
-          <UFormField label="Select TA" required>
+          <UFormField label="Select Staff Member" required>
             <USelect
               v-model="weeklyGtaId"
               :items="gtaSelectOptions"
-              placeholder="Choose a Teaching Assistant..."
+              placeholder="Choose a Teaching Assistant or Instructor..."
               class="w-full"
             />
+          </UFormField>
+
+          <!-- Personal Default Location -->
+          <UFormField
+            label="Staff Member Default Location (Optional)"
+            help="Overrides the course-wide interview location for this person's appointments."
+          >
+            <div class="flex items-center gap-2">
+              <UInput
+                v-model="weeklyStaffLocation"
+                :placeholder="interviewLocation ? `Default: ${interviewLocation}` : 'e.g. Torgersen 2160 or Zoom link'"
+                class="flex-1"
+              />
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                label="Save Default"
+                :loading="isSavingStaffLocation"
+                @click="handleSaveWeeklyStaffLocation"
+              />
+            </div>
           </UFormField>
 
           <!-- Smart Text / Fast Entry -->
@@ -392,6 +414,16 @@
               required
             />
           </div>
+          <UFormField
+            label="Shift Location Override (Optional)"
+            help="Leave blank to use the staff member's or course's default location."
+          >
+            <UInput
+              v-model="singleShiftForm.location"
+              :placeholder="getStaffDefaultLocation(singleShiftForm.userId) || interviewLocation || 'e.g. McBryde 118 or Zoom link'"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </template>
       <template #footer>
@@ -449,6 +481,16 @@
               required
             />
           </div>
+          <UFormField
+            label="Shift Location Override (Optional)"
+            help="Leave blank to inherit the staff member's or course's default location."
+          >
+            <UInput
+              v-model="editShiftForm.location"
+              :placeholder="getStaffDefaultLocation(editShiftForm.userId) || interviewLocation || 'e.g. McBryde 118 or Zoom link'"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </template>
       <template #footer>
@@ -529,7 +571,8 @@ const {
   deleteShift,
   previewShiftImpact,
   batchGenerateShifts,
-  updateInterviewLocation
+  updateInterviewLocation,
+  updateStaffInterviewLocation
 } = useTeacherGtaShifts(computed(() => props.courseId))
 
 
@@ -737,12 +780,35 @@ watch(weeklyGtaId, (newId) => {
   }
 })
 
+const weeklyStaffLocation = ref('')
+const isSavingStaffLocation = ref(false)
+
+const getStaffDefaultLocation = (userId?: string) => {
+  if (!userId) return ''
+  return gtas.value.find((g) => g.id === userId)?.interviewLocation || ''
+}
+
+const handleSaveWeeklyStaffLocation = async () => {
+  if (!weeklyGtaId.value) return
+  isSavingStaffLocation.value = true
+  try {
+    await updateStaffInterviewLocation(weeklyGtaId.value, weeklyStaffLocation.value || null)
+  } finally {
+    isSavingStaffLocation.value = false
+  }
+}
+
 const openWeeklyModal = () => {
   weeklyGtaId.value = gtas.value[0]?.id || ''
+  weeklyStaffLocation.value = getStaffDefaultLocation(weeklyGtaId.value)
   populateShiftListForGta(weeklyGtaId.value)
   setPresetWeeks(4)
   showWeeklyModal.value = true
 }
+
+watch(weeklyGtaId, (newId) => {
+  weeklyStaffLocation.value = getStaffDefaultLocation(newId)
+})
 
 const handleWeeklyTextChange = () => {
   if (!weeklyRawText.value.trim()) {
@@ -840,7 +906,8 @@ const singleShiftForm = reactive({
   userId: '',
   date: '',
   startTime: '10:00',
-  endTime: '12:00'
+  endTime: '12:00',
+  location: ''
 })
 
 const openAddShiftModal = () => {
@@ -848,6 +915,7 @@ const openAddShiftModal = () => {
   singleShiftForm.date = getLocalDateString(new Date(), DEFAULT_TIMEZONE) || ''
   singleShiftForm.startTime = '10:00'
   singleShiftForm.endTime = '12:00'
+  singleShiftForm.location = ''
   showAddShiftModal.value = true
 }
 
@@ -860,7 +928,8 @@ const handleCreateSingleShift = async () => {
       userId: singleShiftForm.userId,
       date: singleShiftForm.date,
       startTime: singleShiftForm.startTime,
-      endTime: singleShiftForm.endTime
+      endTime: singleShiftForm.endTime,
+      location: singleShiftForm.location.trim() || null
     })
     showAddShiftModal.value = false
   } finally {
@@ -876,7 +945,8 @@ const editShiftForm = reactive({
   userId: '',
   date: '',
   startTime: '',
-  endTime: ''
+  endTime: '',
+  location: ''
 })
 
 // --- Details & Impact Modal State ---
@@ -901,6 +971,7 @@ const openEditShiftModal = (shift: GtaShiftItem) => {
   editShiftForm.date = dateStr || ''
   editShiftForm.startTime = shift.startTime
   editShiftForm.endTime = shift.endTime
+  editShiftForm.location = shift.location || ''
   showEditShiftModal.value = true
 }
 
@@ -926,7 +997,8 @@ const handleUpdateShift = async () => {
         userId: editShiftForm.userId || undefined,
         date: editShiftForm.date,
         startTime: editShiftForm.startTime,
-        endTime: editShiftForm.endTime
+        endTime: editShiftForm.endTime,
+        location: editShiftForm.location.trim() || null
       })
       showEditShiftModal.value = false
       editingShiftId.value = ''
@@ -957,7 +1029,8 @@ const handleExecuteConfirmedAction = async () => {
           userId: editShiftForm.userId || undefined,
           date: editShiftForm.date,
           startTime: editShiftForm.startTime,
-          endTime: editShiftForm.endTime
+          endTime: editShiftForm.endTime,
+          location: editShiftForm.location.trim() || null
         })
         editingShiftId.value = ''
       }
@@ -1009,6 +1082,24 @@ const shiftColumns = [
     cell: ({ row }: { row: { original: GtaShiftItem } }) => {
       const dur = formatShiftDuration(row.original.startTime, row.original.endTime)
       return `${formatTimeStr12h(row.original.startTime)} – ${formatTimeStr12h(row.original.endTime)}${dur ? ` (${dur})` : ''}`
+    }
+  },
+  {
+    accessorKey: 'location',
+    header: 'Location',
+    cell: ({ row }: { row: { original: GtaShiftItem } }) => {
+      const shiftLoc = row.original.location
+      const staffLoc = getStaffDefaultLocation(row.original.userId)
+      const effective = shiftLoc || staffLoc || props.interviewLocation
+      if (!effective) return h('span', { class: 'text-xs text-neutral-400 italic' }, 'Default')
+      return h('div', { class: 'flex items-center gap-1.5 text-xs' }, [
+        h('span', { class: shiftLoc || staffLoc ? 'font-medium text-neutral-900 dark:text-neutral-100' : 'text-neutral-500' }, effective),
+        shiftLoc
+          ? h('span', { class: 'text-[10px] px-1.5 py-0.5 rounded bg-primary-50 dark:bg-primary-950 text-primary-600 dark:text-primary-400' }, 'Shift')
+          : staffLoc
+            ? h('span', { class: 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400' }, 'Staff')
+            : null
+      ])
     }
   },
   {

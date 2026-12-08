@@ -342,6 +342,8 @@ model Enrollment {
   courseSectionId String?
   /// Stored natural weekly shift pattern for teaching assistants (e.g. "Tue 2:00–5:00 PM (3.0h), Wed 2:30–5:00 PM (2.5h)")
   shiftDefinition String?
+  /// Optional personal default interview location overriding Course.interviewLocation for this staff member
+  interviewLocation String?
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   course        Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -825,6 +827,8 @@ model GtaShift {
   startTime  String
   /// Local wall-clock end time ("HH:mm", 24h format) in the course timezone
   endTime    String
+  /// Optional per-shift interview location overriding staff and course defaults
+  location   String?
 
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

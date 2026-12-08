@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, createError } from 'h3'
 import prisma from '@@/server/utils/db'
-import { assertCourseMember } from '@@/server/utils/gta-interview'
+import { assertCourseMember, resolveReservationLocations } from '@@/server/utils/gta-interview'
 import type { ApiResponse } from '@@/shared/types/api'
 
 export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
@@ -111,8 +111,25 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     }
   }
 
+  if (!reservation) {
+    return {
+      statusCode: 200,
+      data: null
+    }
+  }
+
+  const locationMap = await resolveReservationLocations(
+    courseId,
+    [reservation],
+    reservation.assignment?.course?.interviewLocation ?? undefined
+  )
+
   return {
     statusCode: 200,
-    data: reservation
+    data: {
+      ...reservation,
+      interviewLocation:
+        locationMap.get(reservation.id) ?? reservation.assignment?.course?.interviewLocation ?? null
+    }
   }
 })

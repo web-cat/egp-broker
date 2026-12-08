@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, readValidatedBody, createError } from 'h3'
 import prisma from '@@/server/utils/db'
-import { assertCourseMember } from '@@/server/utils/gta-interview'
+import { assertCourseMember, resolveReservationLocations } from '@@/server/utils/gta-interview'
 import { createGtaInterviewReservationInputSchema } from '@@/shared/schemas/gta-interview.schema'
 import {
   INTERVIEW_DURATION_MINUTES,
@@ -273,8 +273,18 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     })
   })
 
+  const locationMap = await resolveReservationLocations(
+    courseId,
+    [reservation],
+    reservation.assignment?.course?.interviewLocation ?? undefined
+  )
+
   return {
     statusCode: 201,
-    data: reservation
+    data: {
+      ...reservation,
+      interviewLocation:
+        locationMap.get(reservation.id) ?? reservation.assignment?.course?.interviewLocation ?? null
+    }
   }
 })

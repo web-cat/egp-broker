@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, getQuery, createError } from 'h3'
 import prisma from '@@/server/utils/db'
-import { assertCourseMember } from '@@/server/utils/gta-interview'
+import { assertCourseMember, resolveReservationLocations } from '@@/server/utils/gta-interview'
 import type { ApiResponse } from '@@/shared/types/api'
 
 export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => {
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => 
   const assignmentIds = Array.from(new Set(reservations.map((r) => r.assignmentId)))
   const studentIds = Array.from(new Set(reservations.map((r) => r.studentId)))
 
-  const [notices, priorInterviews] = await Promise.all([
+  const [notices, priorInterviews, locationMap] = await Promise.all([
     prisma.studentAssignmentNotice.findMany({
       where: {
         assignmentId: { in: assignmentIds },
@@ -116,7 +116,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => 
         }
       },
       orderBy: { startTime: 'desc' }
-    })
+    }),
+    resolveReservationLocations(courseId, reservations)
   ])
 
   const noticeMap = new Map<string, { id: string; notice: string; updatedAt: Date }>()
@@ -140,6 +141,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any[]>> => 
 
     return {
       ...r,
+      interviewLocation: locationMap.get(r.id) ?? null,
       studentAssignmentNotice: noticeMap.get(`${r.assignmentId}:${r.studentId}`) || null,
       priorInterviews: studentPrior
     }
