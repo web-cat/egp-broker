@@ -68,7 +68,7 @@ export async function assertCourseMember(
 }
 
 /**
- * Validates that targetUserId has CourseRole.TA in the specified course.
+ * Validates that targetUserId is enrolled as course staff (TA, TEACHER, or ADMIN) in the specified course.
  */
 export async function assertUserIsCourseGta(courseId: string, targetUserId: string): Promise<void> {
   const enrollment = await prisma.enrollment.findUnique({
@@ -80,10 +80,10 @@ export async function assertUserIsCourseGta(courseId: string, targetUserId: stri
     }
   })
 
-  if (!enrollment || enrollment.role !== 'TA') {
+  if (!enrollment || !['TA', 'TEACHER', 'ADMIN'].includes(enrollment.role)) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'Target user is not enrolled as a Teaching Assistant in this course'
+      statusMessage: 'Target user is not enrolled as course staff (TA or Instructor) in this course'
     })
   }
 }

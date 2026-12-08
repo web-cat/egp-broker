@@ -567,21 +567,32 @@ const handleSaveLocation = async () => {
 }
 
 // --- GTA Dropdown Options ---
+const formatStaffOptionLabel = (g: {
+  firstName?: string
+  lastName?: string
+  email: string
+  role?: string
+}) => {
+  const name = `${g.firstName || ''} ${g.lastName || ''}`.trim()
+  const roleTag = g.role === 'TEACHER' || g.role === 'ADMIN' ? ' — Instructor' : ''
+  const base = name ? `${name} (${g.email})` : g.email
+  return `${base}${roleTag}`
+}
+
 const gtaSelectOptions = computed(() => {
   return gtas.value.map((g) => ({
-    label: `${g.firstName || ''} ${g.lastName || ''} (${g.email})`.trim(),
+    label: formatStaffOptionLabel(g),
     value: g.id
   }))
 })
 
 const gtaFilterOptions = computed(() => {
-  const opts = [{ label: 'All TAs', value: 'all' }]
+  const opts = [{ label: 'All Staff', value: 'all' }]
   const map = new Map<string, string>()
 
   if (gtas.value) {
     for (const g of gtas.value) {
-      const name = `${g.firstName || ''} ${g.lastName || ''}`.trim()
-      map.set(g.id, name ? `${name} (${g.email})` : g.email)
+      map.set(g.id, formatStaffOptionLabel(g))
     }
   }
 

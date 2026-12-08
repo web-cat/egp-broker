@@ -220,6 +220,45 @@ describe('API: Course GTA Shifts Endpoints', () => {
       )
     })
 
+    it('allows teacher to create an interview shift for themselves', async () => {
+      const event = mockEvent(
+        { id: 'teacher-1', globalRole: 'USER' },
+        {
+          userId: 'teacher-1',
+          date: '2026-09-19',
+          startTime: '14:00',
+          endTime: '16:00'
+        }
+      )
+      vi.mocked(prisma.enrollment.findUnique)
+        .mockResolvedValueOnce({
+          id: 'enr-teacher',
+          userId: 'teacher-1',
+          courseId: 'course-1',
+          role: 'TEACHER'
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'enr-teacher',
+          userId: 'teacher-1',
+          courseId: 'course-1',
+          role: 'TEACHER'
+        } as any)
+
+      vi.mocked(prisma.gtaShift.create).mockResolvedValue({
+        id: 'shift-teacher',
+        courseId: 'course-1',
+        userId: 'teacher-1',
+        date: new Date('2026-09-19T00:00:00.000Z'),
+        startTime: '14:00',
+        endTime: '16:00',
+        user: { id: 'teacher-1', firstName: 'Prof', lastName: 'Edwards' }
+      } as any)
+
+      const res = await gtaShiftsPost(event)
+      expect(res.statusCode).toBe(201)
+      expect(res.data.id).toBe('shift-teacher')
+    })
+
     it('allows GTA to create shift for themselves', async () => {
       const event = mockEvent(
         { id: 'gta-1', globalRole: 'USER' },

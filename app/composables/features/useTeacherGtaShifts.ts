@@ -26,6 +26,7 @@ export interface CourseGtaUser {
   lastName: string
   email: string
   avatarUrl: string | null
+  role?: string
   shiftDefinition?: string | null
 }
 

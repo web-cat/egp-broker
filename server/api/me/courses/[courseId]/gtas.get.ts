@@ -13,6 +13,7 @@ export interface CourseGtaDto {
   lastName: string
   email: string
   avatarUrl: string | null
+  role?: string
   shiftDefinition?: string | null
 }
 
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<CourseGtaDt
   const enrollments = await prisma.enrollment.findMany({
     where: {
       courseId,
-      role: 'TA'
+      role: { in: ['TA', 'TEACHER', 'ADMIN'] }
     },
     include: {
       user: {
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<CourseGtaDt
     lastName: e.user.lastName,
     email: e.user.email,
     avatarUrl: e.user.avatarUrl,
+    role: e.role,
     shiftDefinition: e.shiftDefinition ?? null
   }))
 

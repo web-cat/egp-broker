@@ -123,6 +123,7 @@ describe('API: Course GTAs Endpoint (GET /api/me/courses/:courseId/gtas)', () =>
       lastName: 'Smith',
       email: 'alice@example.edu',
       avatarUrl: 'https://gravatar.com/alice',
+      role: 'TA',
       shiftDefinition: 'Tue 2:00–5:00 PM (3.0h), Wed 2:30–5:00 PM (2.5h)'
     })
     expect(res.data[1]).toEqual({
@@ -131,13 +132,14 @@ describe('API: Course GTAs Endpoint (GET /api/me/courses/:courseId/gtas)', () =>
       lastName: 'Taylor',
       email: 'bob@example.edu',
       avatarUrl: null,
+      role: 'TA',
       shiftDefinition: null
     })
     expect(prisma.enrollment.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           courseId: 'course-1',
-          role: 'TA'
+          role: { in: ['TA', 'TEACHER', 'ADMIN'] }
         }
       })
     )
