@@ -24,7 +24,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
       course: {
         select: {
           id: true,
-          interviewLocation: true
+          interviewLocation: true,
+          interviewLeadTimeMinutes: true
         }
       }
     }
@@ -68,6 +69,26 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     }
   })
 
+  const staffLeadEnrollments =
+    typeof prisma.enrollment?.findMany === 'function'
+      ? await prisma.enrollment.findMany({
+          where: {
+            courseId,
+            role: { in: ['TA', 'TEACHER', 'ADMIN'] },
+            interviewLeadTimeMinutes: { not: null }
+          },
+          select: {
+            userId: true,
+            interviewLeadTimeMinutes: true
+          }
+        })
+      : []
+
+  const staffLeadTimeMap = new Map<string, number | null>()
+  for (const e of staffLeadEnrollments) {
+    staffLeadTimeMap.set(e.userId, e.interviewLeadTimeMinutes)
+  }
+
   const blocks = calculateGtaSlotsForShifts(
     shifts,
     activeReservations,
@@ -75,7 +96,11 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     assignment.interviewWindowEnd,
     now,
     GTA_INTERVIEW_MIN_LEAD_HOURS,
-    DEFAULT_GTA_TIMEZONE
+    DEFAULT_GTA_TIMEZONE,
+    {
+      courseLeadTimeMinutes: assignment.course.interviewLeadTimeMinutes ?? null,
+      staffLeadTimeMap
+    }
   )
 
   return {

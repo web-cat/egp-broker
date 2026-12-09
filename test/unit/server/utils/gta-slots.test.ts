@@ -468,4 +468,43 @@ describe('Server Utility: calculateGtaSlotsForShifts', () => {
     expect(blocks[0].blockType).toBe('MORNING')
     expect(blocks.find((b) => b.blockType === 'AFTERNOON')).toBeUndefined()
   })
+
+  it('resolves per-shift, per-staff, and course lead time precedence', () => {
+    // now = 09:00 EDT (13:00Z) on 2026-10-05
+    const now = new Date('2026-10-05T13:00:00.000Z')
+    const shifts = [
+      // Shift override = 15m -> 09:20 EDT is allowed
+      {
+        userId: 'gta-shift',
+        date: '2026-10-05',
+        startTime: '09:20',
+        endTime: '09:30',
+        interviewLeadTimeMinutes: 15
+      },
+      // Staff override = 30m -> 09:20 EDT is blocked, 09:30 EDT is allowed
+      {
+        userId: 'gta-staff',
+        date: '2026-10-05',
+        startTime: '09:20',
+        endTime: '09:40'
+      },
+      // Course fallback = 60m -> 09:50 EDT is blocked, 10:00 EDT is allowed
+      {
+        userId: 'gta-course',
+        date: '2026-10-05',
+        startTime: '09:50',
+        endTime: '10:10'
+      }
+    ]
+
+    const staffLeadTimeMap = new Map<string, number | null>([['gta-staff', 30]])
+
+    const blocks = calculateGtaSlotsForShifts(shifts, [], null, null, now, 2, 'America/New_York', {
+      courseLeadTimeMinutes: 60,
+      staffLeadTimeMap
+    })
+
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0].slots.map((s) => s.time24)).toEqual(['09:20', '09:30', '10:00'])
+  })
 })

@@ -67,6 +67,7 @@
                 :course-code="enrollment.data.courseLabel"
                 :is-admin="user?.globalRole === 'ADMIN'"
                 :interview-location="enrollment.data.interviewLocation"
+                :interview-lead-time-minutes="enrollment.data.interviewLeadTimeMinutes"
                 :cbtf-title-pattern="enrollment.data.cbtfTitlePattern"
                 :interview-title-pattern="enrollment.data.interviewTitlePattern"
               />

@@ -335,7 +335,9 @@
     v-if="courseId"
     :course-id="courseId"
     :interview-location="currentInterviewLocation"
+    :interview-lead-time-minutes="currentInterviewLeadTimeMinutes"
     @update:location="onCourseSettingsSaved"
+    @update:lead-time="onCourseLeadTimeSaved"
   />
 
   <FeaturesCourseSettingsModal
@@ -385,17 +387,24 @@ const props = defineProps<{
   courseCode?: string | null
   isAdmin: boolean
   interviewLocation?: string | null
+  interviewLeadTimeMinutes?: number | null
   cbtfTitlePattern?: string | null
   interviewTitlePattern?: string | null
 }>()
 
 const courseSettingsOpen = ref(false)
 const savedLocationOverride = ref<string | null>(null)
+const savedLeadTimeOverride = ref<number | null | undefined>(undefined)
 const savedCbtfPatternOverride = ref<string | null>(null)
 const savedInterviewPatternOverride = ref<string | null>(null)
 
 const currentInterviewLocation = computed(
   () => savedLocationOverride.value ?? props.interviewLocation ?? null
+)
+const currentInterviewLeadTimeMinutes = computed(() =>
+  savedLeadTimeOverride.value !== undefined
+    ? savedLeadTimeOverride.value
+    : (props.interviewLeadTimeMinutes ?? null)
 )
 const currentCbtfTitlePattern = computed(
   () => savedCbtfPatternOverride.value ?? props.cbtfTitlePattern ?? null
@@ -421,6 +430,10 @@ const onCourseSettingsSaved = (
     savedCbtfPatternOverride.value = payload.cbtfTitlePattern ?? null
     savedInterviewPatternOverride.value = payload.interviewTitlePattern ?? null
   }
+}
+
+const onCourseLeadTimeSaved = (leadTimeMinutes: number | null) => {
+  savedLeadTimeOverride.value = leadTimeMinutes
 }
 
 const {

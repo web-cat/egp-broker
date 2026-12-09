@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { flexibleLeadTimeSchema } from '@@/shared/utils/lead-time'
 
 export const gtaTimeRegex = /^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$/
 
@@ -20,7 +21,8 @@ export const createGtaShiftInputSchema = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be formatted as YYYY-MM-DD'),
     startTime: z.string().regex(gtaTimeRegex, 'Invalid startTime format (HH:mm)'),
     endTime: z.string().regex(gtaTimeRegex, 'Invalid endTime format (HH:mm)'),
-    location: z.string().trim().max(255).nullable().optional()
+    location: z.string().trim().max(255).nullable().optional(),
+    interviewLeadTimeMinutes: flexibleLeadTimeSchema
   })
   .refine((data) => data.endTime > data.startTime, {
     message: 'endTime must be after startTime',
@@ -38,7 +40,8 @@ export const updateGtaShiftInputSchema = z
       .optional(),
     startTime: z.string().regex(gtaTimeRegex, 'Invalid startTime format (HH:mm)').optional(),
     endTime: z.string().regex(gtaTimeRegex, 'Invalid endTime format (HH:mm)').optional(),
-    location: z.string().trim().max(255).nullable().optional()
+    location: z.string().trim().max(255).nullable().optional(),
+    interviewLeadTimeMinutes: flexibleLeadTimeSchema
   })
   .refine(
     (data) => {
@@ -76,6 +79,7 @@ export const gtaBatchGenerateShiftsSchema = z
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'endDate must be formatted as YYYY-MM-DD'),
     shifts: z.array(gtaBatchShiftSlotSchema).min(1, 'At least one shift slot is required'),
     location: z.string().trim().max(255).nullable().optional(),
+    interviewLeadTimeMinutes: flexibleLeadTimeSchema,
     shiftDefinition: z
       .string()
       .max(2000, 'Shift definition cannot exceed 2,000 characters')
@@ -99,6 +103,12 @@ export const updateStaffInterviewLocationSchema = z.object({
 })
 
 export type UpdateStaffInterviewLocationInput = z.infer<typeof updateStaffInterviewLocationSchema>
+
+export const updateStaffInterviewLeadTimeSchema = z.object({
+  interviewLeadTimeMinutes: flexibleLeadTimeSchema
+})
+
+export type UpdateStaffInterviewLeadTimeInput = z.infer<typeof updateStaffInterviewLeadTimeSchema>
 
 export const createGtaInterviewReservationInputSchema = z.object({
   assignmentId: z.string().min(1, 'Assignment ID is required'),

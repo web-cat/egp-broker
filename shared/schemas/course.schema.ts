@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { flexibleLeadTimeSchema } from '@@/shared/utils/lead-time'
 
 export const CourseContextSchema = z.object({
   courseId: z.string().cuid2()
@@ -27,6 +28,7 @@ export const regexPatternSchema = z
 
 export const updateCourseSettingsSchema = z.object({
   interviewLocation: z.string().trim().max(255).nullable().optional(),
+  interviewLeadTimeMinutes: flexibleLeadTimeSchema,
   cbtfTitlePattern: regexPatternSchema,
   interviewTitlePattern: regexPatternSchema
 })

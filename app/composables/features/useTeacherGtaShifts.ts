@@ -18,6 +18,7 @@ export interface GtaShiftItem {
   startTime: string
   endTime: string
   location?: string | null
+  interviewLeadTimeMinutes?: number | null
   bookedSlots?: number
   totalSlots?: number
   user: GtaShiftUser
@@ -32,6 +33,7 @@ export interface CourseGtaUser {
   role?: string
   shiftDefinition?: string | null
   interviewLocation?: string | null
+  interviewLeadTimeMinutes?: number | null
 }
 
 export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null | undefined>) => {
@@ -76,6 +78,7 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     startTime: string
     endTime: string
     location?: string | null
+    interviewLeadTimeMinutes?: string | number | null
   }) => {
     if (!courseId.value) return
     try {
@@ -111,6 +114,7 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
       startTime?: string
       endTime?: string
       location?: string | null
+      interviewLeadTimeMinutes?: string | number | null
     }
   ) => {
     if (!courseId.value) return
@@ -387,6 +391,70 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     }
   }
 
+  const updateCourseInterviewLeadTime = async (
+    interviewLeadTime: string | number | null
+  ): Promise<number | null> => {
+    if (!courseId.value) return null
+    try {
+      const res = await $fetch<ApiResponse<{ interviewLeadTimeMinutes: number | null }>>(
+        `/api/me/courses/${courseId.value}`,
+        {
+          method: 'PATCH',
+          body: {
+            interviewLeadTimeMinutes: interviewLeadTime
+          }
+        }
+      )
+      toast.add({
+        title: 'Interview Lead Time Saved',
+        description: 'Updated course TA interview lead time.',
+        color: 'success'
+      })
+      return res.data?.interviewLeadTimeMinutes ?? null
+    } catch (err: any) {
+      toast.add({
+        title: 'Failed to Save Lead Time',
+        description: err.data?.statusMessage || err.data?.message || err.message,
+        color: 'error'
+      })
+      throw err
+    }
+  }
+
+  const updateStaffInterviewLeadTime = async (
+    gtaId: string,
+    interviewLeadTime: string | number | null
+  ): Promise<number | null> => {
+    if (!courseId.value || !gtaId) return null
+    try {
+      const res = await $fetch<ApiResponse<{ interviewLeadTimeMinutes: number | null }>>(
+        `/api/me/courses/${courseId.value}/gtas/${gtaId}/lead-time`,
+        {
+          method: 'PUT',
+          body: { interviewLeadTimeMinutes: interviewLeadTime }
+        }
+      )
+      const saved = res.data?.interviewLeadTimeMinutes ?? null
+      const target = gtas.value.find((g) => g.id === gtaId)
+      if (target) {
+        target.interviewLeadTimeMinutes = saved
+      }
+      toast.add({
+        title: 'Staff Lead Time Saved',
+        description: 'Updated default interview lead time for this staff member.',
+        color: 'success'
+      })
+      return saved
+    } catch (err: any) {
+      toast.add({
+        title: 'Failed to Save Staff Lead Time',
+        description: err.data?.statusMessage || err.data?.message || err.message,
+        color: 'error'
+      })
+      throw err
+    }
+  }
+
   return {
     shifts,
     shiftsStatus,
@@ -402,6 +470,8 @@ export const useTeacherGtaShifts = (courseIdRef: MaybeRefOrGetter<string | null 
     saveGtaShiftDefinition,
     updateInterviewLocation,
     updateStaffInterviewLocation,
+    updateCourseInterviewLeadTime,
+    updateStaffInterviewLeadTime,
     getShiftDetails,
     rescheduleInterview,
     cancelInterview

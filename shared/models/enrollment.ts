@@ -24,6 +24,7 @@ export interface SimpleEnrollment {
   courseLabel: string | null
   role: CourseRole
   interviewLocation?: string | null
+  interviewLeadTimeMinutes?: number | null
   cbtfTitlePattern?: string | null
   interviewTitlePattern?: string | null
 }
@@ -41,6 +42,7 @@ export function toSimpleEnrollment(
     courseLabel: enrollment.course?.label ?? null,
     role: enrollment.role,
     interviewLocation: enrollment.course?.interviewLocation ?? null,
+    interviewLeadTimeMinutes: enrollment.course?.interviewLeadTimeMinutes ?? null,
     cbtfTitlePattern: enrollment.course?.cbtfTitlePattern ?? null,
     interviewTitlePattern: enrollment.course?.interviewTitlePattern ?? null
   }

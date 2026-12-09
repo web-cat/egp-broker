@@ -98,6 +98,67 @@
       </div>
     </div>
 
+    <!-- Course Scheduling Lead Time Config -->
+    <div
+      class="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+    >
+      <div class="flex items-start gap-3">
+        <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 mt-0.5 sm:mt-0">
+          <UIcon name="i-lucide-clock" class="w-5 h-5" />
+        </div>
+        <div class="space-y-0.5">
+          <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+            Scheduling Lead Time
+          </span>
+          <div v-if="!isEditingLeadTime" class="flex items-center gap-2">
+            <p class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
+              {{
+                interviewLeadTimeMinutes !== null && interviewLeadTimeMinutes !== undefined
+                  ? formatLeadTimeMinutes(interviewLeadTimeMinutes)
+                  : `${formatLeadTimeMinutes(DEFAULT_INTERVIEW_LEAD_TIME_MINUTES)} (default)`
+              }}
+            </p>
+          </div>
+          <div v-else class="flex items-center gap-2 pt-1">
+            <UInput
+              v-model="localLeadTime"
+              data-testid="lead-time-input"
+              size="xs"
+              placeholder="e.g. 2h, 1.5h, 15m, 0"
+              class="w-48 sm:w-64"
+            />
+            <UButton
+              data-testid="save-lead-time-btn"
+              size="sm"
+              color="primary"
+              label="Save"
+              :loading="isSavingLeadTime"
+              @click="handleSaveLeadTime"
+            />
+            <UButton
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              label="Cancel"
+              @click="cancelEditLeadTime"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div v-if="!isEditingLeadTime">
+        <UButton
+          data-testid="edit-lead-time-btn"
+          size="sm"
+          variant="outline"
+          color="neutral"
+          icon="i-lucide-pencil"
+          label="Change Lead Time"
+          @click="startEditLeadTime"
+        />
+      </div>
+    </div>
+
     <!-- Shifts Filter Bar (GTA, Date Range: From / To) -->
     <UCard :ui="{ body: 'p-4 sm:p-4' }">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -220,6 +281,28 @@
                 label="Save Default"
                 :loading="isSavingStaffLocation"
                 @click="handleSaveWeeklyStaffLocation"
+              />
+            </div>
+          </UFormField>
+
+          <!-- Personal Default Lead Time -->
+          <UFormField
+            label="Staff Member Default Lead Time (Optional)"
+            help="Overrides the course-wide scheduling lead time (e.g. 2h, 1.5h, 15m, 0). Leave blank to inherit."
+          >
+            <div class="flex items-center gap-2">
+              <UInput
+                v-model="weeklyStaffLeadTime"
+                :placeholder="courseLeadTimeDisplayPlaceholder"
+                class="flex-1"
+              />
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                label="Save Lead Time"
+                :loading="isSavingStaffLeadTime"
+                @click="handleSaveWeeklyStaffLeadTime"
               />
             </div>
           </UFormField>
@@ -425,6 +508,16 @@
               class="w-full"
             />
           </UFormField>
+          <UFormField
+            label="Shift Lead Time Override (Optional)"
+            help="Advance notice required (e.g. 2h, 1.5h, 15m, 0). Leave blank to inherit staff/course default."
+          >
+            <UInput
+              v-model="singleShiftForm.leadTime"
+              :placeholder="getStaffDefaultLeadTimePlaceholder(singleShiftForm.userId)"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </template>
       <template #footer>
@@ -492,6 +585,16 @@
               class="w-full"
             />
           </UFormField>
+          <UFormField
+            label="Shift Lead Time Override (Optional)"
+            help="Advance notice required (e.g. 2h, 1.5h, 15m, 0). Leave blank to inherit staff/course default."
+          >
+            <UInput
+              v-model="editShiftForm.leadTime"
+              :placeholder="getStaffDefaultLeadTimePlaceholder(editShiftForm.userId)"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </template>
       <template #footer>
@@ -549,6 +652,10 @@ import {
   type ParsedShiftSlot
 } from '@@/shared/utils/proctor-schedule-parser'
 import { extractCalendarDate, getLocalDateString, DEFAULT_TIMEZONE } from '@@/shared/utils/timezone'
+import {
+  DEFAULT_INTERVIEW_LEAD_TIME_MINUTES,
+  formatLeadTimeMinutes
+} from '@@/shared/utils/lead-time'
 import GtaShiftDetailsModal from '~/components/features/teacher/GtaShiftDetailsModal.vue'
 import GtaShiftImpactModal from '~/components/features/teacher/GtaShiftImpactModal.vue'
 import type { ShiftImpactSummary } from '@@/shared/schemas/gta-interview.schema'
@@ -556,10 +663,12 @@ import type { ShiftImpactSummary } from '@@/shared/schemas/gta-interview.schema'
 const props = defineProps<{
   courseId: string
   interviewLocation?: string | null
+  interviewLeadTimeMinutes?: number | null
 }>()
 
 const emit = defineEmits<{
   (e: 'update:location', loc: string | null): void
+  (e: 'update:lead-time', minutes: number | null): void
 }>()
 
 const {
@@ -573,7 +682,9 @@ const {
   previewShiftImpact,
   batchGenerateShifts,
   updateInterviewLocation,
-  updateStaffInterviewLocation
+  updateStaffInterviewLocation,
+  updateCourseInterviewLeadTime,
+  updateStaffInterviewLeadTime
 } = useTeacherGtaShifts(computed(() => props.courseId))
 
 
@@ -607,6 +718,39 @@ const handleSaveLocation = async () => {
     isEditingLocation.value = false
   } finally {
     isSavingLocation.value = false
+  }
+}
+
+// --- Course Lead Time Management ---
+const localLeadTime = ref(formatLeadTimeMinutes(props.interviewLeadTimeMinutes))
+const isEditingLeadTime = ref(false)
+const isSavingLeadTime = ref(false)
+
+watch(
+  () => props.interviewLeadTimeMinutes,
+  (val) => {
+    localLeadTime.value = formatLeadTimeMinutes(val)
+  }
+)
+
+const startEditLeadTime = () => {
+  localLeadTime.value = formatLeadTimeMinutes(props.interviewLeadTimeMinutes)
+  isEditingLeadTime.value = true
+}
+
+const cancelEditLeadTime = () => {
+  localLeadTime.value = formatLeadTimeMinutes(props.interviewLeadTimeMinutes)
+  isEditingLeadTime.value = false
+}
+
+const handleSaveLeadTime = async () => {
+  isSavingLeadTime.value = true
+  try {
+    const updated = await updateCourseInterviewLeadTime(localLeadTime.value.trim() || null)
+    emit('update:lead-time', updated)
+    isEditingLeadTime.value = false
+  } finally {
+    isSavingLeadTime.value = false
   }
 }
 
@@ -783,10 +927,34 @@ watch(weeklyGtaId, (newId) => {
 
 const weeklyStaffLocation = ref('')
 const isSavingStaffLocation = ref(false)
+const weeklyStaffLeadTime = ref('')
+const isSavingStaffLeadTime = ref(false)
 
 const getStaffDefaultLocation = (userId?: string) => {
   if (!userId) return ''
   return gtas.value.find((g) => g.id === userId)?.interviewLocation || ''
+}
+
+const getStaffDefaultLeadTimeMinutes = (userId?: string): number | null => {
+  if (!userId) return null
+  const val = gtas.value.find((g) => g.id === userId)?.interviewLeadTimeMinutes
+  return val !== undefined ? val : null
+}
+
+const courseLeadTimeDisplayPlaceholder = computed(() => {
+  const mins =
+    props.interviewLeadTimeMinutes !== null && props.interviewLeadTimeMinutes !== undefined
+      ? props.interviewLeadTimeMinutes
+      : DEFAULT_INTERVIEW_LEAD_TIME_MINUTES
+  return `Default: ${formatLeadTimeMinutes(mins)}`
+})
+
+const getStaffDefaultLeadTimePlaceholder = (userId?: string) => {
+  const staffMins = getStaffDefaultLeadTimeMinutes(userId)
+  if (staffMins !== null) {
+    return `Staff default: ${formatLeadTimeMinutes(staffMins)}`
+  }
+  return courseLeadTimeDisplayPlaceholder.value
 }
 
 const handleSaveWeeklyStaffLocation = async () => {
@@ -799,9 +967,20 @@ const handleSaveWeeklyStaffLocation = async () => {
   }
 }
 
+const handleSaveWeeklyStaffLeadTime = async () => {
+  if (!weeklyGtaId.value) return
+  isSavingStaffLeadTime.value = true
+  try {
+    await updateStaffInterviewLeadTime(weeklyGtaId.value, weeklyStaffLeadTime.value.trim() || null)
+  } finally {
+    isSavingStaffLeadTime.value = false
+  }
+}
+
 const openWeeklyModal = () => {
   weeklyGtaId.value = gtas.value[0]?.id || ''
   weeklyStaffLocation.value = getStaffDefaultLocation(weeklyGtaId.value)
+  weeklyStaffLeadTime.value = formatLeadTimeMinutes(getStaffDefaultLeadTimeMinutes(weeklyGtaId.value))
   populateShiftListForGta(weeklyGtaId.value)
   setPresetWeeks(4)
   showWeeklyModal.value = true
@@ -809,6 +988,7 @@ const openWeeklyModal = () => {
 
 watch(weeklyGtaId, (newId) => {
   weeklyStaffLocation.value = getStaffDefaultLocation(newId)
+  weeklyStaffLeadTime.value = formatLeadTimeMinutes(getStaffDefaultLeadTimeMinutes(newId))
 })
 
 const handleWeeklyTextChange = () => {
@@ -908,7 +1088,8 @@ const singleShiftForm = reactive({
   date: '',
   startTime: '10:00',
   endTime: '12:00',
-  location: ''
+  location: '',
+  leadTime: ''
 })
 
 const openAddShiftModal = () => {
@@ -917,6 +1098,7 @@ const openAddShiftModal = () => {
   singleShiftForm.startTime = '10:00'
   singleShiftForm.endTime = '12:00'
   singleShiftForm.location = ''
+  singleShiftForm.leadTime = ''
   showAddShiftModal.value = true
 }
 
@@ -930,7 +1112,8 @@ const handleCreateSingleShift = async () => {
       date: singleShiftForm.date,
       startTime: singleShiftForm.startTime,
       endTime: singleShiftForm.endTime,
-      location: singleShiftForm.location.trim() || null
+      location: singleShiftForm.location.trim() || null,
+      interviewLeadTimeMinutes: singleShiftForm.leadTime.trim() || null
     })
     showAddShiftModal.value = false
   } finally {
@@ -947,7 +1130,8 @@ const editShiftForm = reactive({
   date: '',
   startTime: '',
   endTime: '',
-  location: ''
+  location: '',
+  leadTime: ''
 })
 
 // --- Details & Impact Modal State ---
@@ -973,6 +1157,7 @@ const openEditShiftModal = (shift: GtaShiftItem) => {
   editShiftForm.startTime = shift.startTime
   editShiftForm.endTime = shift.endTime
   editShiftForm.location = shift.location || ''
+  editShiftForm.leadTime = formatLeadTimeMinutes(shift.interviewLeadTimeMinutes)
   showEditShiftModal.value = true
 }
 
@@ -999,7 +1184,8 @@ const handleUpdateShift = async () => {
         date: editShiftForm.date,
         startTime: editShiftForm.startTime,
         endTime: editShiftForm.endTime,
-        location: editShiftForm.location.trim() || null
+        location: editShiftForm.location.trim() || null,
+        interviewLeadTimeMinutes: editShiftForm.leadTime.trim() || null
       })
       showEditShiftModal.value = false
       editingShiftId.value = ''
@@ -1031,7 +1217,8 @@ const handleExecuteConfirmedAction = async () => {
           date: editShiftForm.date,
           startTime: editShiftForm.startTime,
           endTime: editShiftForm.endTime,
-          location: editShiftForm.location.trim() || null
+          location: editShiftForm.location.trim() || null,
+          interviewLeadTimeMinutes: editShiftForm.leadTime.trim() || null
         })
         editingShiftId.value = ''
       }

@@ -316,6 +316,8 @@ model Course {
   sections         CourseSection[]
   usersWithCurrent User[]         @relation("UserCurrentCourse")
   interviewLocation String?
+  /// Optional course-wide minimum interview scheduling lead time in minutes (null = default 120)
+  interviewLeadTimeMinutes Int?
   cbtfTitlePattern      String? // Regex pattern against Assignment.title to automatically enable CBTF scheduling
   interviewTitlePattern String? // Regex pattern against Assignment.title to automatically enable GTA interviews
   gtaShifts        GtaShift[]
@@ -344,6 +346,8 @@ model Enrollment {
   shiftDefinition String?
   /// Optional personal default interview location overriding Course.interviewLocation for this staff member
   interviewLocation String?
+  /// Optional personal minimum interview scheduling lead time in minutes overriding Course.interviewLeadTimeMinutes
+  interviewLeadTimeMinutes Int?
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   course        Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -831,6 +835,8 @@ model GtaShift {
   endTime    String
   /// Optional per-shift interview location overriding staff and course defaults
   location   String?
+  /// Optional per-shift minimum interview scheduling lead time in minutes overriding staff and course defaults
+  interviewLeadTimeMinutes Int?
 
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

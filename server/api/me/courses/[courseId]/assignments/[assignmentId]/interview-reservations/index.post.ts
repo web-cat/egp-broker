@@ -5,7 +5,7 @@ import { createGtaInterviewReservationInputSchema } from '@@/shared/schemas/gta-
 import {
   INTERVIEW_DURATION_MINUTES,
   GTA_INTERVIEW_MIN_LEAD_HOURS,
-  GTA_INTERVIEW_MIN_LEAD_MS
+  resolveEffectiveLeadTimeMinutes
 } from '@@/server/utils/gta-slots'
 import {
   DEFAULT_GTA_TIMEZONE,
@@ -35,14 +35,12 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
   )
   const requestedStartTime = new Date(startTime)
 
-  // Enforce minimum lead time (2 hours in advance of now)
+  // Cannot book in the past
   const now = new Date()
-  const earliestAllowedBookingTime = new Date(now.getTime() + GTA_INTERVIEW_MIN_LEAD_MS)
-
-  if (requestedStartTime < earliestAllowedBookingTime) {
+  if (requestedStartTime < now) {
     throw createError({
       statusCode: 400,
-      statusMessage: `Interview reservations must be booked at least ${GTA_INTERVIEW_MIN_LEAD_HOURS} hours in advance.`
+      statusMessage: 'Interview reservations cannot be booked in the past.'
     })
   }
 
@@ -53,7 +51,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
       course: {
         select: {
           id: true,
-          interviewLocation: true
+          interviewLocation: true,
+          interviewLeadTimeMinutes: true
         }
       }
     }
@@ -180,7 +179,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
 
   // Filter shifts that encompass this slot:
   // shiftStart <= slotMinuteOfDay and slotMinuteOfDay + INTERVIEW_DURATION_MINUTES <= shiftEnd
-  const onDutyGtas = shiftsOnDate.filter((s) => {
+  const encompassingShifts = shiftsOnDate.filter((s) => {
     const [sh, sm] = s.startTime.split(':').map(Number)
     const [eh, em] = s.endTime.split(':').map(Number)
     const shiftStartMin = sh * 60 + sm
@@ -191,10 +190,46 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     )
   })
 
-  if (onDutyGtas.length === 0) {
+  if (encompassingShifts.length === 0) {
     throw createError({
       statusCode: 409,
       statusMessage: 'No Teaching Assistant is on duty for the requested timeslot'
+    })
+  }
+
+  const staffLeadEnrollments =
+    typeof prisma.enrollment?.findMany === 'function'
+      ? await prisma.enrollment.findMany({
+          where: {
+            courseId,
+            userId: { in: encompassingShifts.map((s) => s.userId) }
+          },
+          select: {
+            userId: true,
+            interviewLeadTimeMinutes: true
+          }
+        })
+      : []
+
+  const staffLeadTimeMap = new Map<string, number | null>()
+  for (const e of staffLeadEnrollments) {
+    staffLeadTimeMap.set(e.userId, e.interviewLeadTimeMinutes)
+  }
+
+  const onDutyGtas = encompassingShifts.filter((s) => {
+    const effectiveLeadMinutes = resolveEffectiveLeadTimeMinutes(
+      s.interviewLeadTimeMinutes,
+      staffLeadTimeMap.get(s.userId),
+      assignment.course.interviewLeadTimeMinutes,
+      GTA_INTERVIEW_MIN_LEAD_HOURS * 60
+    )
+    return requestedStartTime.getTime() >= now.getTime() + effectiveLeadMinutes * 60 * 1000
+  })
+
+  if (onDutyGtas.length === 0) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'This timeslot does not meet the required advance notice for available staff.'
     })
   }
 

@@ -11,13 +11,19 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     throw createError({ statusCode: 400, statusMessage: 'Course ID is required' })
   }
 
-  const { userId, startDate, endDate, shifts, location, shiftDefinition } = await readValidatedBody(
-    event,
-    (body) =>
-      gtaBatchGenerateShiftsSchema.parse({
-        courseId,
-        ...body
-      })
+  const {
+    userId,
+    startDate,
+    endDate,
+    shifts,
+    location,
+    interviewLeadTimeMinutes,
+    shiftDefinition
+  } = await readValidatedBody(event, (body) =>
+    gtaBatchGenerateShiftsSchema.parse({
+      courseId,
+      ...body
+    })
   )
 
   await assertCourseInstructorOrSelfGta(event, courseId, userId)
@@ -38,6 +44,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     startTime: string
     endTime: string
     location?: string | null
+    interviewLeadTimeMinutes?: number | null
   }> = []
 
   while (current <= end) {
@@ -56,7 +63,10 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
         date: shiftDate,
         startTime: slot.startTime,
         endTime: slot.endTime,
-        ...(normalizedLocation !== null ? { location: normalizedLocation } : {})
+        ...(normalizedLocation !== null ? { location: normalizedLocation } : {}),
+        ...(interviewLeadTimeMinutes !== undefined && interviewLeadTimeMinutes !== null
+          ? { interviewLeadTimeMinutes }
+          : {})
       })
     }
 

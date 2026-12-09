@@ -36,6 +36,7 @@ export const useCourseContext = () => {
     courseId: string,
     settings: {
       interviewLocation?: string | null
+      interviewLeadTimeMinutes?: string | number | null
       cbtfTitlePattern?: string | null
       interviewTitlePattern?: string | null
     }
@@ -43,6 +44,7 @@ export const useCourseContext = () => {
     data: {
       id: string
       interviewLocation: string | null
+      interviewLeadTimeMinutes: number | null
       cbtfTitlePattern: string | null
       interviewTitlePattern: string | null
     }

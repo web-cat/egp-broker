@@ -63,6 +63,7 @@ export interface ShiftInput {
   date: Date | string
   startTime: string
   endTime: string
+  interviewLeadTimeMinutes?: number | null
 }
 
 export interface ReservationInput {
@@ -78,6 +79,29 @@ export interface ReservationInput {
  * assignment window and current time, and groups available slots into half-day blocks.
  * Shift times are interpreted in the specified timezone (default America/New_York).
  */
+export interface LeadTimeResolutionOptions {
+  courseLeadTimeMinutes?: number | null
+  staffLeadTimeMap?: Map<string, number | null>
+}
+
+export function resolveEffectiveLeadTimeMinutes(
+  shiftLeadTimeMinutes?: number | null,
+  staffLeadTimeMinutes?: number | null,
+  courseLeadTimeMinutes?: number | null,
+  defaultLeadTimeMinutes: number = GTA_INTERVIEW_MIN_LEAD_HOURS * 60
+): number {
+  if (shiftLeadTimeMinutes !== null && shiftLeadTimeMinutes !== undefined) {
+    return shiftLeadTimeMinutes
+  }
+  if (staffLeadTimeMinutes !== null && staffLeadTimeMinutes !== undefined) {
+    return staffLeadTimeMinutes
+  }
+  if (courseLeadTimeMinutes !== null && courseLeadTimeMinutes !== undefined) {
+    return courseLeadTimeMinutes
+  }
+  return defaultLeadTimeMinutes
+}
+
 export function calculateGtaSlotsForShifts(
   shifts: ShiftInput[],
   existingReservations: ReservationInput[] = [],
@@ -85,7 +109,8 @@ export function calculateGtaSlotsForShifts(
   windowEnd?: Date | string | null,
   now: Date = new Date(),
   minLeadHours: number = GTA_INTERVIEW_MIN_LEAD_HOURS,
-  timeZone: string = DEFAULT_GTA_TIMEZONE
+  timeZone: string = DEFAULT_GTA_TIMEZONE,
+  leadTimeOptions?: LeadTimeResolutionOptions
 ): GtaHalfDayBlock[] {
   // Map of slotStartIso -> Set of GTA userIds on duty
   const slotGtasMap = new Map<string, Set<string>>()
@@ -93,6 +118,7 @@ export function calculateGtaSlotsForShifts(
     string,
     { dateStr: string; time24: string; endSlotIso: string; endTime24: string }
   >()
+  const defaultLeadMinutes = minLeadHours * 60
 
   for (const shift of shifts) {
     const dStr =
@@ -107,6 +133,13 @@ export function calculateGtaSlotsForShifts(
 
     const startTotal = sh * 60 + sm
     const endTotal = eh * 60 + em
+    const shiftLeadMinutes = resolveEffectiveLeadTimeMinutes(
+      shift.interviewLeadTimeMinutes,
+      leadTimeOptions?.staffLeadTimeMap?.get(shift.userId),
+      leadTimeOptions?.courseLeadTimeMinutes,
+      defaultLeadMinutes
+    )
+    const shiftMinAllowedTimeMs = now.getTime() + shiftLeadMinutes * 60 * 1000
 
     for (
       let m = startTotal;
@@ -126,11 +159,15 @@ export function calculateGtaSlotsForShifts(
       const endSlotDate = combineDateAndTime(dStr, endTime24, timeZone)
       const endSlotIso = endSlotDate.toISOString()
 
-      if (!slotGtasMap.has(slotStartIso)) {
-        slotGtasMap.set(slotStartIso, new Set())
+      if (!slotMetaMap.has(slotStartIso)) {
         slotMetaMap.set(slotStartIso, { dateStr: dStr, time24, endSlotIso, endTime24 })
       }
-      slotGtasMap.get(slotStartIso)!.add(shift.userId)
+      if (slotStartDate.getTime() >= shiftMinAllowedTimeMs) {
+        if (!slotGtasMap.has(slotStartIso)) {
+          slotGtasMap.set(slotStartIso, new Set())
+        }
+        slotGtasMap.get(slotStartIso)!.add(shift.userId)
+      }
     }
   }
 
@@ -160,9 +197,6 @@ export function calculateGtaSlotsForShifts(
   // Map of blockKey (dateStr_MORNING or dateStr_AFTERNOON) -> GtaSlot[]
   const blocksMap = new Map<string, GtaSlot[]>()
 
-  const minLeadMs = minLeadHours * 60 * 60 * 1000
-  const minAllowedSlotTime = new Date(now.getTime() + minLeadMs)
-
   for (const [slotStartIso, gtaSet] of slotGtasMap.entries()) {
     const slotStartDate = new Date(slotStartIso)
     const meta = slotMetaMap.get(slotStartIso)!
@@ -170,9 +204,6 @@ export function calculateGtaSlotsForShifts(
 
     // Must not be before now
     if (slotStartDate < now) continue
-
-    // Must be at least minLeadHours (2 hours) in the future
-    if (slotStartDate < minAllowedSlotTime) continue
 
     // Must be within window
     if (winStart && slotStartDate < winStart) continue

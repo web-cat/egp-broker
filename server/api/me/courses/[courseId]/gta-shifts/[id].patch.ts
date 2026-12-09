@@ -24,10 +24,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     throw createError({ statusCode: 404, statusMessage: 'GTA shift not found' })
   }
 
-  const { userId, date, startTime, endTime, location } = await readValidatedBody(
-    event,
-    updateGtaShiftInputSchema.parse
-  )
+  const { userId, date, startTime, endTime, location, interviewLeadTimeMinutes } =
+    await readValidatedBody(event, updateGtaShiftInputSchema.parse)
 
   await assertCourseInstructorOrSelfGta(event, courseId, existing.userId)
 
@@ -50,6 +48,9 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
   if (endTime) updateData.endTime = endTime
   if (location !== undefined) {
     updateData.location = location === null || location === '' ? null : location
+  }
+  if (interviewLeadTimeMinutes !== undefined) {
+    updateData.interviewLeadTimeMinutes = interviewLeadTimeMinutes
   }
 
   const updated = await prisma.gtaShift.update({

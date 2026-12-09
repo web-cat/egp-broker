@@ -19,10 +19,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
     })
   }
 
-  const { interviewLocation, cbtfTitlePattern, interviewTitlePattern } = await readValidatedBody(
-    event,
-    updateCourseSettingsSchema.parse
-  )
+  const { interviewLocation, interviewLeadTimeMinutes, cbtfTitlePattern, interviewTitlePattern } =
+    await readValidatedBody(event, updateCourseSettingsSchema.parse)
 
   const updatedCourse = await prisma.course.update({
     where: { id: courseId },
@@ -33,6 +31,8 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
             ? null
             : interviewLocation
           : undefined,
+      interviewLeadTimeMinutes:
+        interviewLeadTimeMinutes !== undefined ? interviewLeadTimeMinutes : undefined,
       cbtfTitlePattern:
         cbtfTitlePattern !== undefined
           ? cbtfTitlePattern === null || cbtfTitlePattern === ''
@@ -51,6 +51,7 @@ export default defineEventHandler(async (event): Promise<ApiResponse<any>> => {
       title: true,
       label: true,
       interviewLocation: true,
+      interviewLeadTimeMinutes: true,
       cbtfTitlePattern: true,
       interviewTitlePattern: true
     }
