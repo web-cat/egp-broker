@@ -4,6 +4,8 @@ import type { ApiResponse } from '@@/shared/types/api'
 
 export function useGtaInterviewConsole(courseId: string | Ref<string | null | undefined>) {
   const toast = useToast()
+  const session = typeof useUserSession === 'function' ? useUserSession() : { user: ref(null) }
+  const currentUserId = computed(() => session?.user?.value?.id ?? null)
   const cId = computed(() => unref(courseId))
 
   const feedUrl = computed(() => (cId.value ? `/api/me/courses/${cId.value}/interviews` : null))
@@ -20,9 +22,17 @@ export function useGtaInterviewConsole(courseId: string | Ref<string | null | un
 
   const reservations = computed<any[]>(() => feedResponse.value?.data || [])
 
-  const activeInterview = computed<any | null>(
-    () => reservations.value.find((r) => r.status === 'CHECKED_IN') || null
-  )
+  const activeInterview = computed<any | null>(() => {
+    const uid = currentUserId.value
+    if (uid) {
+      return (
+        reservations.value.find(
+          (r) => r.status === 'CHECKED_IN' && (!r.gtaId || r.gtaId === uid)
+        ) || null
+      )
+    }
+    return reservations.value.find((r) => r.status === 'CHECKED_IN') || null
+  })
 
   const expectedArrivals = computed<any[]>(() =>
     reservations.value
@@ -32,7 +42,7 @@ export function useGtaInterviewConsole(courseId: string | Ref<string | null | un
 
   const completedList = computed<any[]>(() =>
     reservations.value
-      .filter((r) => r.status !== 'SCHEDULED' && r.status !== 'CHECKED_IN')
+      .filter((r) => r.status !== 'SCHEDULED' && r.id !== activeInterview.value?.id)
       .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
   )
 

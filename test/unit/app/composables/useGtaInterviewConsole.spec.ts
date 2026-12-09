@@ -427,5 +427,41 @@ describe('useGtaInterviewConsole Composable', () => {
 
       vi.useRealTimers()
     })
+
+    it('scopes activeInterview to current user so another TA checked-in session does not block teacher check-in', () => {
+      vi.stubGlobal('useUserSession', () => ({
+        user: ref({ id: 'teacher-1' })
+      }))
+
+      mockFeedData.value = {
+        statusCode: 200,
+        data: [
+          {
+            id: 'res-other-ta-active',
+            gtaId: 'ta-other',
+            status: 'CHECKED_IN',
+            startTime: '2026-10-05T09:50:00.000Z',
+            endTime: '2026-10-05T10:00:00.000Z',
+            student: { firstName: 'Bob', lastName: 'Student' }
+          },
+          {
+            id: 'res-teacher-sched',
+            gtaId: 'teacher-1',
+            status: 'SCHEDULED',
+            startTime: '2026-10-05T10:00:00.000Z',
+            endTime: '2026-10-05T10:10:00.000Z',
+            student: { firstName: 'Alice', lastName: 'Student' }
+          }
+        ]
+      }
+
+      const { activeInterview, expectedArrivals, completedList } = useGtaInterviewConsole(
+        ref('course-1')
+      )
+
+      expect(activeInterview.value).toBeNull()
+      expect(expectedArrivals.value.map((r) => r.id)).toEqual(['res-teacher-sched'])
+      expect(completedList.value.map((r) => r.id)).toEqual(['res-other-ta-active'])
+    })
   })
 })
