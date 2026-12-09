@@ -488,6 +488,7 @@ const {
   resyncAssignmentCbtfOverrides,
   resyncAssignmentPassPort,
   exportAssignmentInterviews,
+  exportAssignmentPasses,
   toggleAssignmentPublish,
   deletePassType
 } = useTeacherDashboard()
@@ -847,6 +848,12 @@ const assignmentColumns: TableColumn<AssignmentRow>[] = [
         onSelect: () => openAssignmentEdit(row.original)
       }
     ]
+
+    actions.push({
+      label: 'Export Passes (CSV)',
+      icon: 'i-lucide-download',
+      onSelect: () => exportAssignmentPasses(row.original)
+    })
 
     if (row.original.hasInterviews) {
       actions.push({

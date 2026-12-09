@@ -329,4 +329,39 @@ describe('useTeacherDashboard', () => {
       })
     )
   })
+
+  it('exports pass redemptions CSV and triggers download', async () => {
+    const dashboard = useTeacherDashboard()
+    const mockAssignment: any = { id: 'asg-7', title: 'Lab 3: Graphs' }
+    const mockBlob = new Blob(['csv-content'], { type: 'text/csv' })
+    mockFetch.mockResolvedValueOnce(mockBlob)
+
+    const createObjectURL = vi.fn().mockReturnValue('blob:passes')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+
+    const click = vi.fn()
+    const link = { href: '', download: '', click } as any
+    const createElementSpy = vi.spyOn(document, 'createElement').mockReturnValueOnce(link)
+    const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementationOnce(() => link)
+    const removeSpy = vi.spyOn(document.body, 'removeChild').mockImplementationOnce(() => link)
+
+    await dashboard.exportAssignmentPasses(mockAssignment)
+
+    expect(mockFetch).toHaveBeenCalledWith('/api/me/assignments/asg-7/passes/export', {
+      responseType: 'blob'
+    })
+    expect(link.download).toBe('lab-3-graphs-passes.csv')
+    expect(click).toHaveBeenCalled()
+    expect(mockToast.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Pass Data Exported',
+        color: 'success'
+      })
+    )
+
+    createElementSpy.mockRestore()
+    appendSpy.mockRestore()
+    removeSpy.mockRestore()
+  })
 })

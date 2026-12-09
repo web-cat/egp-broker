@@ -470,9 +470,17 @@ export const useTeacherDashboard = () => {
     }
   }
 
-  const exportAssignmentInterviews = async (assignment: AssignmentRow) => {
+  const downloadAssignmentCsv = async (
+    assignment: AssignmentRow,
+    opts: {
+      endpoint: string
+      suffix: string
+      successTitle: string
+      errorFallback: string
+    }
+  ) => {
     try {
-      const blob = await $fetch<Blob>(`/api/me/assignments/${assignment.id}/interviews/export`, {
+      const blob = await $fetch<Blob>(opts.endpoint, {
         responseType: 'blob'
       })
 
@@ -481,7 +489,7 @@ export const useTeacherDashboard = () => {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
-      const filename = `${slug || 'assignment'}-interviews.csv`
+      const filename = `${slug || 'assignment'}-${opts.suffix}.csv`
 
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -493,7 +501,7 @@ export const useTeacherDashboard = () => {
       URL.revokeObjectURL(url)
 
       toast.add({
-        title: 'Interview Data Exported',
+        title: opts.successTitle,
         description: `Downloaded CSV for "${assignment.title || 'Assignment'}".`,
         color: 'success'
       })
@@ -502,14 +510,27 @@ export const useTeacherDashboard = () => {
       toast.add({
         title: 'Export Failed',
         description:
-          err?.data?.statusMessage ||
-          err?.data?.message ||
-          err?.message ||
-          'Could not export interview reservations.',
+          err?.data?.statusMessage || err?.data?.message || err?.message || opts.errorFallback,
         color: 'error'
       })
     }
   }
+
+  const exportAssignmentInterviews = (assignment: AssignmentRow) =>
+    downloadAssignmentCsv(assignment, {
+      endpoint: `/api/me/assignments/${assignment.id}/interviews/export`,
+      suffix: 'interviews',
+      successTitle: 'Interview Data Exported',
+      errorFallback: 'Could not export interview reservations.'
+    })
+
+  const exportAssignmentPasses = (assignment: AssignmentRow) =>
+    downloadAssignmentCsv(assignment, {
+      endpoint: `/api/me/assignments/${assignment.id}/passes/export`,
+      suffix: 'passes',
+      successTitle: 'Pass Data Exported',
+      errorFallback: 'Could not export pass redemptions.'
+    })
 
   const toggleAssignmentPublish = async (assignment: AssignmentRow) => {
     try {
@@ -617,6 +638,7 @@ export const useTeacherDashboard = () => {
     repairAssignmentCbtfPassRedemptions,
     resyncAssignmentPassPort,
     exportAssignmentInterviews,
+    exportAssignmentPasses,
 
     // Assignment & Pass Type Mutations
     toggleAssignmentPublish,
