@@ -174,6 +174,7 @@
       :data="filteredShifts"
       :columns="shiftColumns"
       :loading="shiftsStatus === 'pending'"
+      :row-class="shiftRowClass"
       empty-icon="i-lucide-calendar-x"
       :empty-text="activeFilterCount > 0 ? 'No TA shifts match your active filters.' : 'No TA shifts scheduled yet. Use the Weekly Schedule Builder or Add Shift.'"
     />
@@ -658,7 +659,7 @@ const gtaFilterOptions = computed(() => {
 
 // --- Shift Filter States ---
 const filterGta = ref('all')
-const filterStartDate = ref('')
+const filterStartDate = ref(getLocalDateString(new Date(), DEFAULT_TIMEZONE) || '')
 const filterEndDate = ref('')
 
 const selectedGtaId = computed(() => {
@@ -1047,6 +1048,19 @@ const handleExecuteConfirmedAction = async () => {
 }
 
 
+const isShiftFull = (shift: GtaShiftItem): boolean => {
+  const total = shift.totalSlots ?? 0
+  const booked = shift.bookedSlots ?? 0
+  return total > 0 && booked >= total
+}
+
+const shiftRowClass = (row: { original: GtaShiftItem }): string => {
+  if (isShiftFull(row.original)) {
+    return 'bg-red-50/70 dark:bg-red-950/30 border-l-4 border-l-red-500 dark:border-l-red-400'
+  }
+  return ''
+}
+
 // --- Shift Columns ---
 const shiftColumns = [
   {
@@ -1100,6 +1114,27 @@ const shiftColumns = [
             ? h('span', { class: 'text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400' }, 'Staff')
             : null
       ])
+    }
+  },
+  {
+    accessorKey: 'appointments',
+    header: 'Appointments',
+    cell: ({ row }: { row: { original: GtaShiftItem } }) => {
+      const total = row.original.totalSlots
+      const booked = row.original.bookedSlots ?? 0
+      if (total === undefined) {
+        return h('span', { class: 'text-xs text-neutral-400' }, '—')
+      }
+      const full = total > 0 && booked >= total
+      return h(
+        'span',
+        {
+          class: full
+            ? 'text-xs font-semibold text-red-600 dark:text-red-400'
+            : 'text-xs font-medium text-neutral-900 dark:text-neutral-100'
+        },
+        `${booked}/${total}`
+      )
     }
   },
   {

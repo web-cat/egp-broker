@@ -18,6 +18,8 @@ export interface GtaShiftItem {
   startTime: string
   endTime: string
   location?: string | null
+  bookedSlots?: number
+  totalSlots?: number
   user: GtaShiftUser
 }
 

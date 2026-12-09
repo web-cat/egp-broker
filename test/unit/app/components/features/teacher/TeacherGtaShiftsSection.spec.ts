@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref, h } from 'vue'
 import TeacherGtaShiftsSection from '~/components/features/teacher/TeacherGtaShiftsSection.vue'
+import { getLocalDateString, DEFAULT_TIMEZONE } from '@@/shared/utils/timezone'
 
 const mockCreateShift = vi.fn()
 const mockUpdateShift = vi.fn()
@@ -16,9 +17,11 @@ const mockShifts = ref([
     id: 'shift-1',
     courseId: 'course-1',
     userId: 'ta-1',
-    date: '2026-09-18T00:00:00.000Z',
+    date: '2099-09-18T00:00:00.000Z',
     startTime: '10:00',
     endTime: '12:00',
+    bookedSlots: 4,
+    totalSlots: 12,
     user: {
       id: 'ta-1',
       firstName: 'Alice',
@@ -31,9 +34,11 @@ const mockShifts = ref([
     id: 'shift-2',
     courseId: 'course-1',
     userId: 'ta-2',
-    date: '2026-09-25T00:00:00.000Z',
+    date: '2099-09-25T00:00:00.000Z',
     startTime: '13:00',
     endTime: '15:00',
+    bookedSlots: 8,
+    totalSlots: 8,
     user: {
       id: 'ta-2',
       firstName: 'Bob',
@@ -346,10 +351,14 @@ describe('TeacherGtaShiftsSection component', () => {
       }
     })
 
-    // Initially all 2 shifts are shown
+    // Initially Date From defaults to today, so both future shifts are shown and Reset Filters is enabled
+    const todayStr = getLocalDateString(new Date(), DEFAULT_TIMEZONE) || ''
+    const fromInput = wrapper.find('[data-testid="Filter shifts from date"]')
+    expect(fromInput.exists()).toBe(true)
+    expect((fromInput.element as HTMLInputElement).value).toBe(todayStr)
     expect(capturedData.length).toBe(2)
     const resetBtn = wrapper.find('[data-label="Reset Filters"]')
-    expect(resetBtn.attributes('disabled')).toBeDefined()
+    expect(resetBtn.attributes('disabled')).toBeUndefined()
 
     // Filter by GTA: ta-1
     const gtaSelect = wrapper.find('[data-testid="Filter shifts by teaching assistant"]')
@@ -363,17 +372,15 @@ describe('TeacherGtaShiftsSection component', () => {
     await gtaSelect.setValue('all')
     expect(capturedData.length).toBe(2)
 
-    // Filter by Date From: 2026-09-20
-    const fromInput = wrapper.find('[data-testid="Filter shifts from date"]')
-    expect(fromInput.exists()).toBe(true)
-    await fromInput.setValue('2026-09-20')
+    // Filter by Date From: 2099-09-20
+    await fromInput.setValue('2099-09-20')
     expect(capturedData.length).toBe(1)
     expect(capturedData[0].id).toBe('shift-2')
 
-    // Filter by Date To: 2026-09-22 (shift-2 is 2026-09-25, so 0 shifts match)
+    // Filter by Date To: 2099-09-22 (shift-2 is 2099-09-25, so 0 shifts match)
     const toInput = wrapper.find('[data-testid="Filter shifts to date"]')
     expect(toInput.exists()).toBe(true)
-    await toInput.setValue('2026-09-22')
+    await toInput.setValue('2099-09-22')
     expect(capturedData.length).toBe(0)
 
     // Click Reset Filters
@@ -507,5 +514,59 @@ describe('TeacherGtaShiftsSection component', () => {
         { dayOfWeek: 5, startTime: '09:00', endTime: '11:30' }
       ]
     })
+  })
+
+  it('renders Appointments column (e.g., 4/12) and colors full shift rows red', () => {
+    let capturedRowClass: ((row: any) => string) | undefined
+    let capturedColumns: any[] = []
+
+    const wrapper = mount(TeacherGtaShiftsSection, {
+      props: {
+        courseId: 'course-1',
+        interviewLocation: 'McBryde 106'
+      },
+      global: {
+        stubs: {
+          BaseDataTable: {
+            props: ['data', 'columns', 'rowClass'],
+            setup(props) {
+              capturedRowClass = props.rowClass
+              capturedColumns = props.columns
+              return () =>
+                h(
+                  'div',
+                  { 'data-testid': 'table' },
+                  (props.data || []).map((row: any) =>
+                    h('div', { class: ['row', props.rowClass?.({ original: row }) || ''] }, [
+                      props.columns
+                        .find((c: any) => c.accessorKey === 'appointments')
+                        ?.cell({ row: { original: row } })
+                    ])
+                  )
+                )
+            }
+          },
+          UBadge: true,
+          UIcon: true,
+          UInput: true,
+          USelect: true,
+          UButton: true,
+          UModal: true,
+          UCard: { template: '<div><slot /></div>' },
+          UFormField: true,
+          BaseFormInput: true
+        }
+      }
+    })
+
+    const appointmentsCol = capturedColumns.find((c) => c.accessorKey === 'appointments')
+    expect(appointmentsCol).toBeDefined()
+    expect(wrapper.text()).toContain('4/12')
+    expect(wrapper.text()).toContain('8/8')
+
+    // shift-1 (4/12) has open slots -> no red row class
+    expect(capturedRowClass?.({ original: mockShifts.value[0] })).toBe('')
+    // shift-2 (8/8) has no open slots -> red row class
+    expect(capturedRowClass?.({ original: mockShifts.value[1] })).toContain('bg-red-50')
   })
 })

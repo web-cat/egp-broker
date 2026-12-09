@@ -113,6 +113,41 @@ describe('API: Course GTA Shifts Endpoints', () => {
       expect(res.statusCode).toBe(200)
       expect(res.data).toHaveLength(1)
       expect(res.data[0].id).toBe('shift-1')
+      expect(res.data[0].totalSlots).toBe(12)
+      expect(res.data[0].bookedSlots).toBe(0)
+    })
+
+    it('computes bookedSlots and totalSlots from non-cancelled reservations', async () => {
+      const event = mockEvent({ id: 'instructor-1', globalRole: 'USER' })
+      vi.mocked(prisma.enrollment.findUnique).mockResolvedValue({
+        id: 'enr-1',
+        userId: 'instructor-1',
+        courseId: 'course-1',
+        role: 'TEACHER'
+      } as any)
+
+      vi.mocked(prisma.gtaShift.findMany).mockResolvedValue([
+        {
+          id: 'shift-1',
+          courseId: 'course-1',
+          userId: 'gta-1',
+          date: new Date('2026-09-18T00:00:00.000Z'),
+          startTime: '10:00',
+          endTime: '13:00',
+          user: { firstName: 'Alice', lastName: 'GTA', email: 'alice@example.edu' }
+        }
+      ] as any)
+
+      // 2026-09-18 is EDT (UTC-4), so 10:00 EDT = 14:00Z, 10:10 EDT = 14:10Z
+      vi.mocked(prisma.gtaInterviewReservation.findMany).mockResolvedValueOnce([
+        { gtaId: 'gta-1', startTime: new Date('2026-09-18T14:00:00.000Z') },
+        { gtaId: 'gta-1', startTime: new Date('2026-09-18T14:10:00.000Z') }
+      ] as any)
+
+      const res = await gtaShiftsGet(event)
+      expect(res.statusCode).toBe(200)
+      expect(res.data[0].totalSlots).toBe(18)
+      expect(res.data[0].bookedSlots).toBe(2)
     })
   })
 
