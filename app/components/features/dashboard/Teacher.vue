@@ -345,6 +345,7 @@
     v-model:open="courseSettingsOpen"
     :course-id="courseId"
     :initial-location="currentInterviewLocation"
+    :initial-lead-time-minutes="currentInterviewLeadTimeMinutes"
     :initial-cbtf-title-pattern="currentCbtfTitlePattern"
     :initial-interview-title-pattern="currentInterviewTitlePattern"
     @saved="onCourseSettingsSaved"
@@ -417,6 +418,7 @@ const onCourseSettingsSaved = (
   payload:
     | {
         location?: string | null
+        interviewLeadTimeMinutes?: number | null
         cbtfTitlePattern?: string | null
         interviewTitlePattern?: string | null
       }
@@ -427,6 +429,9 @@ const onCourseSettingsSaved = (
     savedLocationOverride.value = payload
   } else {
     savedLocationOverride.value = payload.location ?? null
+    if (payload.interviewLeadTimeMinutes !== undefined) {
+      savedLeadTimeOverride.value = payload.interviewLeadTimeMinutes
+    }
     savedCbtfPatternOverride.value = payload.cbtfTitlePattern ?? null
     savedInterviewPatternOverride.value = payload.interviewTitlePattern ?? null
   }

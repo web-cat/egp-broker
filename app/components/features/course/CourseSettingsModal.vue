@@ -22,6 +22,21 @@
           />
         </div>
 
+        <div>
+          <label class="block text-sm font-medium text-neutral-900 dark:text-neutral-100 mb-1">
+            TA Interview Scheduling Lead Time
+          </label>
+          <p class="text-xs text-neutral-500 mb-3">
+            Minimum advance notice students must give when booking an interview (e.g., "2h", "1.5h", "15m", "0"). Leave blank for the default (2h).
+          </p>
+          <UInput
+            v-model="leadTime"
+            placeholder="e.g. 2h, 1.5h, 15m, 0 (default: 2h)"
+            icon="i-lucide-clock"
+            class="w-full"
+          />
+        </div>
+
         <div
           class="p-3.5 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-400 flex items-start gap-2.5"
         >
@@ -100,10 +115,12 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from 'vue'
 import { useCourseContext } from '~/composables/features/useCourseContext'
+import { formatLeadTimeMinutes } from '@@/shared/utils/lead-time'
 
 const props = defineProps<{
   courseId: string
   initialLocation?: string | null
+  initialLeadTimeMinutes?: number | null
   initialCbtfTitlePattern?: string | null
   initialInterviewTitlePattern?: string | null
 }>()
@@ -113,6 +130,7 @@ const emit = defineEmits<{
     e: 'saved',
     settings: {
       location: string | null
+      interviewLeadTimeMinutes: number | null
       cbtfTitlePattern: string | null
       interviewTitlePattern: string | null
     }
@@ -121,6 +139,7 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false })
 const location = ref(props.initialLocation ?? '')
+const leadTime = ref(formatLeadTimeMinutes(props.initialLeadTimeMinutes))
 const cbtfPattern = ref(props.initialCbtfTitlePattern ?? '')
 const interviewPattern = ref(props.initialInterviewTitlePattern ?? '')
 const saving = ref(false)
@@ -130,13 +149,15 @@ const { updateCourseSettings } = useCourseContext()
 const stopSyncWatch = watch(
   [
     () => props.initialLocation,
+    () => props.initialLeadTimeMinutes,
     () => props.initialCbtfTitlePattern,
     () => props.initialInterviewTitlePattern,
     open
   ],
-  ([newLoc, newCbtf, newInterview, isOpen]) => {
+  ([newLoc, newLeadTime, newCbtf, newInterview, isOpen]) => {
     if (isOpen) {
       location.value = newLoc ?? ''
+      leadTime.value = formatLeadTimeMinutes(newLeadTime)
       cbtfPattern.value = newCbtf ?? ''
       interviewPattern.value = newInterview ?? ''
     }
@@ -154,11 +175,13 @@ const handleSave = async () => {
   saving.value = true
   try {
     const trimmedLoc = location.value.trim()
+    const trimmedLeadTime = leadTime.value.trim()
     const trimmedCbtf = cbtfPattern.value.trim()
     const trimmedInterview = interviewPattern.value.trim()
 
     const res = await updateCourseSettings(props.courseId, {
       interviewLocation: trimmedLoc || null,
+      interviewLeadTimeMinutes: trimmedLeadTime || null,
       cbtfTitlePattern: trimmedCbtf || null,
       interviewTitlePattern: trimmedInterview || null
     })
@@ -171,6 +194,7 @@ const handleSave = async () => {
 
     emit('saved', {
       location: res?.data?.interviewLocation ?? (trimmedLoc || null),
+      interviewLeadTimeMinutes: res?.data?.interviewLeadTimeMinutes ?? null,
       cbtfTitlePattern: res?.data?.cbtfTitlePattern ?? (trimmedCbtf || null),
       interviewTitlePattern: res?.data?.interviewTitlePattern ?? (trimmedInterview || null)
     })

@@ -38,124 +38,125 @@
       </div>
     </div>
 
-    <!-- Location Card / Quick Config -->
+    <!-- Course Location & Lead Time Card -->
     <div
-      class="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm divide-y divide-neutral-200 dark:divide-neutral-800"
     >
-      <div class="flex items-start gap-3">
-        <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 mt-0.5 sm:mt-0">
-          <UIcon name="i-lucide-map-pin" class="w-5 h-5" />
+      <!-- TA Interview Location -->
+      <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 mt-0.5 sm:mt-0">
+            <UIcon name="i-lucide-map-pin" class="w-5 h-5" />
+          </div>
+          <div class="space-y-0.5">
+            <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+              TA Interview Location
+            </span>
+            <div v-if="!isEditingLocation" class="flex items-center gap-2">
+              <p v-if="interviewLocation" class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
+                {{ interviewLocation }}
+              </p>
+              <p v-else class="text-xs italic text-neutral-400 dark:text-neutral-500">
+                No specific location set — students will see a default location notice.
+              </p>
+            </div>
+            <div v-else class="flex items-center gap-2 pt-1">
+              <UInput
+                v-model="localLocation"
+                data-testid="location-input"
+                size="xs"
+                placeholder="e.g., McBryde 106 or Zoom Link"
+                class="w-64 sm:w-80"
+              />
+              <UButton
+                data-testid="save-location-btn"
+                size="sm"
+                color="primary"
+                label="Save"
+                :loading="isSavingLocation"
+                @click="handleSaveLocation"
+              />
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="ghost"
+                label="Cancel"
+                @click="cancelEditLocation"
+              />
+            </div>
+          </div>
         </div>
-        <div class="space-y-0.5">
-          <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-            TA Interview Location
-          </span>
-          <div v-if="!isEditingLocation" class="flex items-center gap-2">
-            <p v-if="interviewLocation" class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-              {{ interviewLocation }}
-            </p>
-            <p v-else class="text-xs italic text-neutral-400 dark:text-neutral-500">
-              No specific location set — students will see a default location notice.
-            </p>
-          </div>
-          <div v-else class="flex items-center gap-2 pt-1">
-            <UInput
-              v-model="localLocation"
-              data-testid="location-input"
-              size="xs"
-              placeholder="e.g., McBryde 106 or Zoom Link"
-              class="w-64 sm:w-80"
-            />
-            <UButton
-              data-testid="save-location-btn"
-              size="sm"
-              color="primary"
-              label="Save"
-              :loading="isSavingLocation"
-              @click="handleSaveLocation"
-            />
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              label="Cancel"
-              @click="cancelEditLocation"
-            />
-          </div>
+
+        <div v-if="!isEditingLocation">
+          <UButton
+            data-testid="edit-location-btn"
+            size="sm"
+            variant="outline"
+            color="neutral"
+            icon="i-lucide-pencil"
+            label="Change Location"
+            @click="startEditLocation"
+          />
         </div>
       </div>
 
-      <div v-if="!isEditingLocation">
-        <UButton
-          data-testid="edit-location-btn"
-          size="sm"
-          variant="outline"
-          color="neutral"
-          icon="i-lucide-pencil"
-          label="Change Location"
-          @click="startEditLocation"
-        />
-      </div>
-    </div>
-
-    <!-- Course Scheduling Lead Time Config -->
-    <div
-      class="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-    >
-      <div class="flex items-start gap-3">
-        <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 mt-0.5 sm:mt-0">
-          <UIcon name="i-lucide-clock" class="w-5 h-5" />
-        </div>
-        <div class="space-y-0.5">
-          <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-            Scheduling Lead Time
-          </span>
-          <div v-if="!isEditingLeadTime" class="flex items-center gap-2">
-            <p class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-              {{
-                interviewLeadTimeMinutes !== null && interviewLeadTimeMinutes !== undefined
-                  ? formatLeadTimeMinutes(interviewLeadTimeMinutes)
-                  : `${formatLeadTimeMinutes(DEFAULT_INTERVIEW_LEAD_TIME_MINUTES)} (default)`
-              }}
-            </p>
+      <!-- Course Scheduling Lead Time -->
+      <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="p-2 rounded-lg bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400 mt-0.5 sm:mt-0">
+            <UIcon name="i-lucide-clock" class="w-5 h-5" />
           </div>
-          <div v-else class="flex items-center gap-2 pt-1">
-            <UInput
-              v-model="localLeadTime"
-              data-testid="lead-time-input"
-              size="xs"
-              placeholder="e.g. 2h, 1.5h, 15m, 0"
-              class="w-48 sm:w-64"
-            />
-            <UButton
-              data-testid="save-lead-time-btn"
-              size="sm"
-              color="primary"
-              label="Save"
-              :loading="isSavingLeadTime"
-              @click="handleSaveLeadTime"
-            />
-            <UButton
-              size="sm"
-              color="neutral"
-              variant="ghost"
-              label="Cancel"
-              @click="cancelEditLeadTime"
-            />
+          <div class="space-y-0.5">
+            <span class="text-xs font-semibold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+              Scheduling Lead Time
+            </span>
+            <div v-if="!isEditingLeadTime" class="flex items-center gap-2">
+              <p class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
+                {{
+                  interviewLeadTimeMinutes !== null && interviewLeadTimeMinutes !== undefined
+                    ? formatLeadTimeMinutes(interviewLeadTimeMinutes)
+                    : `${formatLeadTimeMinutes(DEFAULT_INTERVIEW_LEAD_TIME_MINUTES)} (default)`
+                }}
+              </p>
+            </div>
+            <div v-else class="flex items-center gap-2 pt-1">
+              <UInput
+                v-model="localLeadTime"
+                data-testid="lead-time-input"
+                size="xs"
+                placeholder="e.g. 2h, 1.5h, 15m, 0"
+                class="w-48 sm:w-64"
+              />
+              <UButton
+                data-testid="save-lead-time-btn"
+                size="sm"
+                color="primary"
+                label="Save"
+                :loading="isSavingLeadTime"
+                @click="handleSaveLeadTime"
+              />
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="ghost"
+                label="Cancel"
+                @click="cancelEditLeadTime"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
-      <div v-if="!isEditingLeadTime">
-        <UButton
-          data-testid="edit-lead-time-btn"
-          size="sm"
-          variant="outline"
-          color="neutral"
-          icon="i-lucide-pencil"
-          label="Change Lead Time"
-          @click="startEditLeadTime"
-        />
+        <div v-if="!isEditingLeadTime">
+          <UButton
+            data-testid="edit-lead-time-btn"
+            size="sm"
+            variant="outline"
+            color="neutral"
+            icon="i-lucide-pencil"
+            label="Change Lead Time"
+            @click="startEditLeadTime"
+          />
+        </div>
       </div>
     </div>
 
